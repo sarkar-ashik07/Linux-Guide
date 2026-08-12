@@ -10,7 +10,7 @@
  * offline and on a plane.
  */
 
-import { createEmptyProgress, isProgressState, type ProgressState } from './types';
+import { createEmptyProgress, migrateProgress, type ProgressState } from './types';
 
 export interface ProgressRepository {
   load(): Promise<ProgressState>;
@@ -18,7 +18,17 @@ export interface ProgressRepository {
   clear(): Promise<void>;
 }
 
-const STORAGE_KEY = 'linuxguide.progress.v1';
+/**
+ * One key across versions.
+ *
+ * Versioning inside the record rather than in the key is what makes migration
+ * possible at all — a new key would simply orphan the old data with nothing
+ * able to read it.
+ */
+const STORAGE_KEY = 'linuxguide.progress';
+
+/** Where versions 1 and 2 of the record were written before the key was unified. */
+const LEGACY_KEYS = ['linuxguide.progress.v1'];
 
 export class LocalProgressRepository implements ProgressRepository {
   constructor(private readonly storage: Storage | null) {}
@@ -26,15 +36,26 @@ export class LocalProgressRepository implements ProgressRepository {
   load(): Promise<ProgressState> {
     if (!this.storage) return Promise.resolve(createEmptyProgress());
     try {
-      const raw = this.storage.getItem(STORAGE_KEY);
+      const raw = this.read();
       if (raw === null) return Promise.resolve(createEmptyProgress());
-      const parsed: unknown = JSON.parse(raw);
-      // Fail closed: an unrecognised record starts over rather than producing
-      // confusing half-states that are harder to diagnose.
-      return Promise.resolve(isProgressState(parsed) ? parsed : createEmptyProgress());
+      // Migrated rather than discarded: an old record still says how many days
+      // in a row this person turned up, and that is worth carrying forward.
+      return Promise.resolve(migrateProgress(JSON.parse(raw)));
     } catch {
       return Promise.resolve(createEmptyProgress());
     }
+  }
+
+  /** Current key first, then any key an earlier version wrote to. */
+  private read(): string | null {
+    const current = this.storage?.getItem(STORAGE_KEY);
+    if (current !== null && current !== undefined) return current;
+
+    for (const key of LEGACY_KEYS) {
+      const legacy = this.storage?.getItem(key);
+      if (legacy !== null && legacy !== undefined) return legacy;
+    }
+    return null;
   }
 
   save(state: ProgressState): Promise<void> {
@@ -51,6 +72,8 @@ export class LocalProgressRepository implements ProgressRepository {
   clear(): Promise<void> {
     try {
       this.storage?.removeItem(STORAGE_KEY);
+      // Or the next load would migrate the old record straight back in.
+      for (const key of LEGACY_KEYS) this.storage?.removeItem(key);
     } catch {
       /* nothing useful to do */
     }

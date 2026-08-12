@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { SiteHeader } from '@/components/nav/SiteHeader';
+import { AppShell } from '@/components/nav/AppShell';
 import { ProgressProvider } from '@/lib/progress/store';
 import './globals.css';
 
@@ -59,8 +59,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <ProgressProvider>
-          <SiteHeader />
-          <main id="main">{children}</main>
+          <AppShell>{children}</AppShell>
         </ProgressProvider>
       </body>
     </html>

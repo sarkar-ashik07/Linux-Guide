@@ -45,7 +45,7 @@ export class Shell {
     this.fs = new FileSystem(options.root ?? createDirectory());
     this.session = {
       user,
-      hostname: options.hostname ?? 'mint-lab',
+      hostname: options.hostname ?? 'linux-box',
       cwd: options.cwd ?? user.home,
       env: {
         HOME: user.home,
@@ -63,7 +63,7 @@ export class Shell {
     };
   }
 
-  /** The string a real prompt would show, e.g. `ash@mint-lab:~/lab$ `. */
+  /** The string a real prompt would show, e.g. `ash@linux-box:~/lab$ `. */
   get prompt(): string {
     const { user, hostname, cwd } = this.session;
     return `${user.name}@${hostname}:${contractHome(cwd, user.home)}$ `;

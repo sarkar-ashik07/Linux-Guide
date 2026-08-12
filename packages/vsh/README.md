@@ -4,9 +4,9 @@ A deterministic Linux shell emulator. No DOM, no timers, no network — every co
 pure function from `(arguments, filesystem, session)` to `(stdout, stderr, exitCode)`.
 
 ```ts
-import { createMintShell, stripAnsi } from '@linuxguide/vsh';
+import { createLabShell, stripAnsi } from '@linuxguide/vsh';
 
-const shell = createMintShell();
+const shell = createLabShell();
 shell.execute('cd /var/log');
 stripAnsi(shell.execute('grep -c "Failed password" auth.log').stdout); // "7\n"
 ```

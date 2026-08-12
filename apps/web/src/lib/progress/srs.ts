@@ -14,14 +14,14 @@ export const INTERVALS_IN_DAYS = [1, 3, 7, 21, 60] as const;
 
 const DAY_IN_MS = 86_400_000;
 
-export function reviewKey(lessonId: string, drillId: string): string {
-  return `${lessonId}#${drillId}`;
+export function reviewKey(lessonPath: string, drillId: string): string {
+  return `${lessonPath}#${drillId}`;
 }
 
 /** Schedules the first review after a drill is first passed. */
-export function scheduleFirstReview(lessonId: string, drillId: string, now: number): ReviewItem {
+export function scheduleFirstReview(lessonPath: string, drillId: string, now: number): ReviewItem {
   return {
-    lessonId,
+    lessonPath,
     drillId,
     step: 0,
     dueAt: now + INTERVALS_IN_DAYS[0] * DAY_IN_MS,

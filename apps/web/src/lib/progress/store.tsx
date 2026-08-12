@@ -8,7 +8,18 @@
  * `hydrated` or it will flash the wrong state on load.
  */
 
-import { LESSONS, getLesson } from '@linuxguide/curriculum';
+import {
+  ALL_LESSONS,
+  buildOutline,
+  findNextUp,
+  getLessonByPath,
+  type ContentPath,
+  type CourseNode,
+  type LessonStep,
+  type NextUp,
+  type ProgressLookup,
+} from '@linuxguide/curriculum';
+import { COURSES } from '@linuxguide/curriculum';
 import {
   createContext,
   useCallback,
@@ -24,22 +35,31 @@ import { advanceStreak, demote, dueItems, promote, reviewKey, scheduleFirstRevie
 import {
   createEmptyProgress,
   emptyLessonProgress,
+  emptyTestProgress,
   type LessonProgress,
   type ProgressState,
   type ReviewItem,
+  type TestAttempt,
+  type TestProgress,
 } from './types';
 
 interface ProgressContextValue {
   state: ProgressState;
   /** False until storage has been read. Render neutral UI while false. */
   hydrated: boolean;
-  lessonProgress: (lessonId: string) => LessonProgress;
-  isLessonComplete: (lessonId: string) => boolean;
-  completedLessonIds: ReadonlySet<string>;
+  lessonProgress: (path: ContentPath) => LessonProgress;
+  testProgress: (path: ContentPath) => TestProgress;
+  isLessonComplete: (path: ContentPath) => boolean;
+  completedCount: number;
+  /** The whole programme with lock states resolved. Drives the sidebar. */
+  outline: CourseNode[];
+  nextUp: NextUp;
   dueReviews: ReviewItem[];
-  recordDrill: (lessonId: string, drillId: string, answer: string) => void;
-  recordQuiz: (lessonId: string, questionId: string) => void;
-  recordObjective: (lessonId: string, objectiveId: string) => void;
+  recordDrill: (path: ContentPath, drillId: string, answer: string) => void;
+  recordQuiz: (path: ContentPath, questionId: string) => void;
+  recordObjective: (path: ContentPath, objectiveId: string) => void;
+  recordStep: (path: ContentPath, step: LessonStep) => void;
+  recordTestAttempt: (path: ContentPath, attempt: TestAttempt) => void;
   passReview: (item: ReviewItem) => void;
   failReview: (item: ReviewItem) => void;
   reset: () => void;
@@ -48,22 +68,35 @@ interface ProgressContextValue {
 const ProgressContext = createContext<ProgressContextValue | null>(null);
 
 /**
- * Whether every drill, quiz question and objective in a lesson has been passed.
+ * Whether every checkable item in a lesson has been passed.
  *
- * Derived rather than stored, so it cannot drift out of step with the content —
- * adding a drill to a published lesson correctly un-completes it.
+ * Derived from the content rather than stored, so it cannot drift: adding a
+ * drill to a published lesson correctly un-completes it for everyone.
+ *
+ * The recap step is deliberately not required. It is a screen to read, not an
+ * exercise, and gating completion on reaching it would mark a learner who did
+ * every drill and closed the tab as unfinished.
  */
-function computeComplete(lessonId: string, progress: LessonProgress): boolean {
-  const lesson = getLesson(lessonId);
+function computeComplete(path: ContentPath, progress: LessonProgress): boolean {
+  const lesson = getLessonByPath(path);
   if (!lesson) return false;
 
   const drillsDone = lesson.drills.every((drill) => progress.drills[drill.id] !== undefined);
   const quizDone = lesson.quiz.every((question) => progress.quiz[question.id] === true);
   const objectivesDone =
-    lesson.terminal?.objectives.every((objective) => progress.objectives[objective.id] === true) ??
-    true;
+    lesson.lab?.objectives.every((objective) => progress.objectives[objective.id] === true) ?? true;
 
   return drillsDone && quizDone && objectivesDone;
+}
+
+function hasStarted(progress: LessonProgress | undefined): boolean {
+  if (!progress) return false;
+  return (
+    progress.lastStep !== undefined ||
+    Object.keys(progress.drills).length > 0 ||
+    Object.keys(progress.quiz).length > 0 ||
+    Object.keys(progress.objectives).length > 0
+  );
 }
 
 export function ProgressProvider({
@@ -104,22 +137,22 @@ export function ProgressProvider({
 
   const touchLesson = useCallback(
     (
-      lessonId: string,
+      path: ContentPath,
       mutate: (progress: LessonProgress) => LessonProgress,
-      extra?: (draft: ProgressState, next: LessonProgress) => ProgressState,
+      extra?: (draft: ProgressState) => ProgressState,
     ) => {
       update((current) => {
-        const existing = current.lessons[lessonId] ?? emptyLessonProgress();
+        const existing = current.lessons[path] ?? emptyLessonProgress();
         const next = mutate(existing);
         const wasComplete = existing.completedAt !== undefined;
-        const nowComplete = computeComplete(lessonId, next);
+        const nowComplete = computeComplete(path, next);
 
         const stamped: LessonProgress =
           nowComplete && !wasComplete ? { ...next, completedAt: Date.now() } : next;
 
         let draft: ProgressState = {
           ...current,
-          lessons: { ...current.lessons, [lessonId]: stamped },
+          lessons: { ...current.lessons, [path]: stamped },
         };
 
         // A streak marks days the learner finished something, not days they
@@ -127,28 +160,28 @@ export function ProgressProvider({
         if (nowComplete && !wasComplete) {
           draft = { ...draft, streak: advanceStreak(draft.streak, Date.now()) };
         }
-        return extra ? extra(draft, stamped) : draft;
+        return extra ? extra(draft) : draft;
       });
     },
     [update],
   );
 
   const recordDrill = useCallback(
-    (lessonId: string, drillId: string, answer: string) => {
+    (path: ContentPath, drillId: string, answer: string) => {
       touchLesson(
-        lessonId,
+        path,
         (progress) => ({
           ...progress,
-          drills: { ...progress.drills, [drillId]: { answer, completedAt: Date.now() } },
+          drills: { ...progress.drills, [drillId]: { answer, at: Date.now() } },
         }),
         (draft) => {
-          const key = reviewKey(lessonId, drillId);
+          const key = reviewKey(path, drillId);
           if (draft.reviews[key]) return draft;
           return {
             ...draft,
             reviews: {
               ...draft.reviews,
-              [key]: scheduleFirstReview(lessonId, drillId, Date.now()),
+              [key]: scheduleFirstReview(path, drillId, Date.now()),
             },
           };
         },
@@ -158,8 +191,8 @@ export function ProgressProvider({
   );
 
   const recordQuiz = useCallback(
-    (lessonId: string, questionId: string) => {
-      touchLesson(lessonId, (progress) => ({
+    (path: ContentPath, questionId: string) => {
+      touchLesson(path, (progress) => ({
         ...progress,
         quiz: { ...progress.quiz, [questionId]: true },
       }));
@@ -168,13 +201,48 @@ export function ProgressProvider({
   );
 
   const recordObjective = useCallback(
-    (lessonId: string, objectiveId: string) => {
-      touchLesson(lessonId, (progress) => ({
+    (path: ContentPath, objectiveId: string) => {
+      touchLesson(path, (progress) => ({
         ...progress,
         objectives: { ...progress.objectives, [objectiveId]: true },
       }));
     },
     [touchLesson],
+  );
+
+  const recordStep = useCallback(
+    (path: ContentPath, step: LessonStep) => {
+      touchLesson(path, (progress) =>
+        progress.lastStep === step ? progress : { ...progress, lastStep: step },
+      );
+    },
+    [touchLesson],
+  );
+
+  const recordTestAttempt = useCallback(
+    (path: ContentPath, attempt: TestAttempt) => {
+      const passed = attempt.correct === attempt.total;
+      update((current) => {
+        const existing = current.tests[path] ?? emptyTestProgress();
+        const next: TestProgress = {
+          attempts: existing.attempts + 1,
+          lastAttempt: attempt,
+          // Kept once earned: a later practice run that goes badly must not
+          // re-lock a chapter the learner has already moved past.
+          ...(existing.passedAt !== undefined
+            ? { passedAt: existing.passedAt }
+            : passed
+              ? { passedAt: Date.now() }
+              : {}),
+        };
+
+        const draft: ProgressState = { ...current, tests: { ...current.tests, [path]: next } };
+        return passed && existing.passedAt === undefined
+          ? { ...draft, streak: advanceStreak(draft.streak, Date.now()) }
+          : draft;
+      });
+    },
+    [update],
   );
 
   const passReview = useCallback(
@@ -183,7 +251,7 @@ export function ProgressProvider({
         ...current,
         reviews: {
           ...current.reviews,
-          [reviewKey(item.lessonId, item.drillId)]: promote(item, Date.now()),
+          [reviewKey(item.lessonPath, item.drillId)]: promote(item, Date.now()),
         },
       }));
     },
@@ -196,7 +264,7 @@ export function ProgressProvider({
         ...current,
         reviews: {
           ...current.reviews,
-          [reviewKey(item.lessonId, item.drillId)]: demote(item, Date.now()),
+          [reviewKey(item.lessonPath, item.drillId)]: demote(item, Date.now()),
         },
       }));
     },
@@ -209,29 +277,54 @@ export function ProgressProvider({
   }, []);
 
   const value = useMemo<ProgressContextValue>(() => {
-    const completedLessonIds = new Set(
-      LESSONS.filter((lesson) => state.lessons[lesson.id]?.completedAt !== undefined).map(
-        (lesson) => lesson.id,
-      ),
-    );
+    const lessonProgress = (path: ContentPath) => state.lessons[path] ?? emptyLessonProgress();
+    const testProgress = (path: ContentPath) => state.tests[path] ?? emptyTestProgress();
+    const isLessonComplete = (path: ContentPath) => state.lessons[path]?.completedAt !== undefined;
+
+    /*
+     * Before storage is read, report an untouched learner rather than the empty
+     * state. Both look the same here, but being explicit keeps the sidebar from
+     * briefly rendering everything as locked and then unlocking it.
+     */
+    const lookup: ProgressLookup = {
+      isLessonComplete: (path) => hydrated && isLessonComplete(path),
+      isLessonStarted: (path) => hydrated && hasStarted(state.lessons[path]),
+      isTestPassed: (path) => hydrated && state.tests[path]?.passedAt !== undefined,
+    };
 
     return {
       state,
       hydrated,
-      lessonProgress: (lessonId) => state.lessons[lessonId] ?? emptyLessonProgress(),
-      isLessonComplete: (lessonId) => completedLessonIds.has(lessonId),
-      completedLessonIds,
+      lessonProgress,
+      testProgress,
+      isLessonComplete,
+      completedCount: ALL_LESSONS.filter((lesson) => isLessonComplete(lesson.path)).length,
+      outline: buildOutline(COURSES, lookup),
+      nextUp: findNextUp(COURSES, lookup),
       // Computed at render time from Date.now(); reviews become due while the
       // tab is open without needing a timer.
       dueReviews: hydrated ? dueItems(state.reviews, Date.now()) : [],
       recordDrill,
       recordQuiz,
       recordObjective,
+      recordStep,
+      recordTestAttempt,
       passReview,
       failReview,
       reset,
     };
-  }, [state, hydrated, recordDrill, recordQuiz, recordObjective, passReview, failReview, reset]);
+  }, [
+    state,
+    hydrated,
+    recordDrill,
+    recordQuiz,
+    recordObjective,
+    recordStep,
+    recordTestAttempt,
+    passReview,
+    failReview,
+    reset,
+  ]);
 
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }

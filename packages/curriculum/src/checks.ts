@@ -70,6 +70,17 @@ export function outputContains(output: string, needle: string): boolean {
   return output.toLowerCase().includes(needle.toLowerCase());
 }
 
+/**
+ * Case-insensitive substring test against an error message.
+ *
+ * Errors arrive on a separate stream from normal output, so a check written
+ * against `output` will never see "command not found" or "Permission denied".
+ * Use this one when the objective is to *provoke* an error and read it.
+ */
+export function errorContains(errorOutput: string, needle: string): boolean {
+  return errorOutput.toLowerCase().includes(needle.toLowerCase());
+}
+
 /** Matches the command the learner ran, for the rare goal that is about form. */
 export function commandMatches(line: string, pattern: RegExp): boolean {
   return pattern.test(line.trim().replace(/\s+/g, ' '));

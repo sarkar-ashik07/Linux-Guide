@@ -25,13 +25,17 @@ const NOW = at(2026, 7, 12, 9);
 
 describe('scheduling', () => {
   it('schedules the first review one day out', () => {
-    const item = scheduleFirstReview('00-010', 'print-username', NOW);
+    const item = scheduleFirstReview(
+      'linux-basics/getting-started/what-is-linux',
+      'print-username',
+      NOW,
+    );
     expect(item.step).toBe(0);
     expect(item.dueAt).toBe(NOW + DAY);
   });
 
   it('walks up the interval ladder on success', () => {
-    let item = scheduleFirstReview('00-010', 'a', NOW);
+    let item = scheduleFirstReview('linux-basics/getting-started/what-is-linux', 'a', NOW);
     const gaps: number[] = [];
     for (let round = 1; round < INTERVALS_IN_DAYS.length; round += 1) {
       const at = item.dueAt;
@@ -42,7 +46,7 @@ describe('scheduling', () => {
   });
 
   it('stops at the longest interval instead of overflowing', () => {
-    let item = scheduleFirstReview('00-010', 'a', NOW);
+    let item = scheduleFirstReview('linux-basics/getting-started/what-is-linux', 'a', NOW);
     for (let round = 0; round < 20; round += 1) item = promote(item, NOW);
     expect(item.step).toBe(INTERVALS_IN_DAYS.length - 1);
     expect(item.dueAt).toBe(NOW + 60 * DAY);
@@ -51,7 +55,7 @@ describe('scheduling', () => {
   it('resets all the way to one day on a failed recall', () => {
     // Partial credit would let someone accumulate a green dashboard and no
     // skills, so a failure goes back to the start.
-    let item = scheduleFirstReview('00-010', 'a', NOW);
+    let item = scheduleFirstReview('linux-basics/getting-started/what-is-linux', 'a', NOW);
     item = promote(promote(item, NOW), NOW);
     const failed = demote(item, NOW);
     expect(failed.step).toBe(0);
@@ -61,16 +65,31 @@ describe('scheduling', () => {
 
 describe('due items', () => {
   it('treats an item as due at exactly its due time', () => {
-    const item = scheduleFirstReview('00-010', 'a', NOW);
+    const item = scheduleFirstReview('linux-basics/getting-started/what-is-linux', 'a', NOW);
     expect(isDue(item, item.dueAt - 1)).toBe(false);
     expect(isDue(item, item.dueAt)).toBe(true);
   });
 
   it('returns due items oldest first', () => {
     const reviews = {
-      late: { lessonId: '00-010', drillId: 'a', step: 0, dueAt: NOW - 5 * DAY },
-      recent: { lessonId: '00-010', drillId: 'b', step: 0, dueAt: NOW - DAY },
-      future: { lessonId: '00-010', drillId: 'c', step: 0, dueAt: NOW + DAY },
+      late: {
+        lessonPath: 'linux-basics/getting-started/what-is-linux',
+        drillId: 'a',
+        step: 0,
+        dueAt: NOW - 5 * DAY,
+      },
+      recent: {
+        lessonPath: 'linux-basics/getting-started/what-is-linux',
+        drillId: 'b',
+        step: 0,
+        dueAt: NOW - DAY,
+      },
+      future: {
+        lessonPath: 'linux-basics/getting-started/what-is-linux',
+        drillId: 'c',
+        step: 0,
+        dueAt: NOW + DAY,
+      },
     };
     expect(dueItems(reviews, NOW).map((item) => item.drillId)).toEqual(['a', 'b']);
   });
@@ -78,7 +97,9 @@ describe('due items', () => {
 
 describe('review keys', () => {
   it('is unique per lesson and drill', () => {
-    expect(reviewKey('00-010', 'a')).not.toBe(reviewKey('00-020', 'a'));
+    expect(reviewKey('linux-basics/getting-started/what-is-linux', 'a')).not.toBe(
+      reviewKey('linux-basics/getting-started/opening-the-terminal', 'a'),
+    );
   });
 });
 

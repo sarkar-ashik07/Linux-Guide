@@ -1,156 +1,311 @@
 'use client';
 
-import { getLesson } from '@linuxguide/curriculum';
-import { useCallback } from 'react';
-import { RichText } from '@/components/prose/RichText';
-import { Terminal, type CommandRun } from '@/components/terminal/Terminal';
-import { SectionHeading } from '@/components/ui/Primitives';
+import {
+  LESSON_STEP_HINTS,
+  LESSON_STEP_LABELS,
+  getChapterOf,
+  getLessonByPath,
+  nextLessonIn,
+  stepsFor,
+  type LessonStep,
+} from '@linuxguide/curriculum';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CommandRun } from '@/components/terminal/Terminal';
+import { Button, PageShell } from '@/components/ui/Primitives';
 import { useProgress } from '@/lib/progress/store';
-import { DrillCard } from './DrillCard';
-import { QuizCard } from './QuizCard';
+import { TerminalDock } from './TerminalDock';
+import { CommandsStep } from './steps/CommandsStep';
+import { DrillStep } from './steps/DrillStep';
+import { LabStep } from './steps/LabStep';
+import { LearnStep } from './steps/LearnStep';
+import { QuizStep } from './steps/QuizStep';
+import { RecapStep } from './steps/RecapStep';
 
 /**
- * The interactive half of a lesson.
+ * A lesson, one step at a time.
  *
- * A client island inside an otherwise-static server-rendered page: the prose
- * above it ships as plain HTML, and only this subtree carries JavaScript.
+ * The old page stacked all six sections into a single 4,600-pixel scroll, so a
+ * beginner met the prose, the drills, a terminal and a quiz simultaneously and
+ * had no idea which to do first. Here exactly one step is on screen, the rail
+ * says where they are, and Next will not light up until that step is actually
+ * finished.
  *
- * Takes an id rather than the lesson itself. Objective checks are *functions*,
- * and functions cannot cross the server/client boundary — so the client looks
+ * Takes a path rather than the lesson itself. Objective checks are *functions*,
+ * and functions cannot cross the server/client boundary, so the client looks
  * the lesson up from the same static registry instead of receiving it as a
  * serialised prop.
  */
-export function LessonRunner({ lessonId }: { lessonId: string }) {
-  const { lessonProgress, isLessonComplete, recordDrill, recordQuiz, recordObjective, hydrated } =
-    useProgress();
+export function LessonRunner({ lessonPath }: { lessonPath: string }) {
+  const {
+    lessonProgress,
+    isLessonComplete,
+    recordDrill,
+    recordQuiz,
+    recordObjective,
+    recordStep,
+    hydrated,
+  } = useProgress();
 
-  const lesson = getLesson(lessonId);
-  const progress = lessonProgress(lessonId);
-  const complete = isLessonComplete(lessonId);
-  const terminal = lesson?.terminal;
+  const lesson = getLessonByPath(lessonPath);
+  const chapter = lesson ? getChapterOf(lesson) : undefined;
+  const steps = useMemo(() => (lesson ? stepsFor(lesson) : []), [lesson]);
 
+  const [stepIndex, setStepIndex] = useState(0);
+
+  // Resume from the URL fragment so a refresh, a bookmark or the back button
+  // all land on the step the learner was actually reading.
+  useEffect(() => {
+    const fromHash = window.location.hash.replace('#', '');
+    const index = steps.indexOf(fromHash as LessonStep);
+    if (index >= 0) setStepIndex(index);
+  }, [steps]);
+
+  const step = steps[stepIndex];
+
+  const goTo = useCallback(
+    (index: number) => {
+      const target = steps[index];
+      if (!target) return;
+      setStepIndex(index);
+      window.history.replaceState(null, '', `#${target}`);
+      recordStep(lessonPath, target);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [steps, lessonPath, recordStep],
+  );
+
+  const progress = lessonProgress(lessonPath);
+
+  /*
+   * Objectives are checked on every command, whatever step is on screen.
+   *
+   * The terminal is always there now, so someone who reads about `pwd` and
+   * immediately tries it should get the credit. Making them arrive at the right
+   * step first would punish exactly the curiosity the dock exists to invite.
+   */
   const handleCommand = useCallback(
-    ({ line, output, shell }: CommandRun) => {
-      if (!terminal) return;
-      for (const objective of terminal.objectives) {
+    ({ line, output, errorOutput, shell }: CommandRun) => {
+      const objectives = getLessonByPath(lessonPath)?.lab?.objectives ?? [];
+      for (const objective of objectives) {
         if (progress.objectives[objective.id]) continue;
         let passed = false;
         try {
-          passed = objective.check({ line, shell, output });
+          passed = objective.check({ line, shell, output, errorOutput });
         } catch {
           // A throwing predicate is a content bug, not a learner error. Fail
-          // the objective quietly rather than breaking the sandbox.
+          // the objective quietly rather than breaking the terminal.
           passed = false;
         }
-        if (passed) recordObjective(lessonId, objective.id);
+        if (passed) recordObjective(lessonPath, objective.id);
       }
     },
-    [lessonId, terminal, progress.objectives, recordObjective],
+    [lessonPath, progress.objectives, recordObjective],
   );
 
-  // The server already 404s an unknown slug; this only guards against a
-  // registry change while a page is open.
-  if (!lesson) return null;
+  if (!lesson || !chapter || !step) return null;
+
+  /*
+   * Which lessons get a terminal.
+   *
+   * Anything that introduces commands or sets a task — so a pure concept lesson
+   * like "What Linux is" does not show a prompt there is nothing to type into.
+   */
+  const showsTerminal = lesson.commands.length > 0 || lesson.lab !== undefined;
+
+  /*
+   * Whether this step has been satisfied.
+   *
+   * Reading steps are always satisfied — there is nothing to check, and asking
+   * someone to prove they read a page is theatre. The exercise steps are gated
+   * on real evidence, which is the whole point of the redesign.
+   */
+  const canAdvance = (() => {
+    if (!hydrated) return false;
+    switch (step) {
+      case 'drill':
+        return lesson.drills.every((drill) => progress.drills[drill.id] !== undefined);
+      case 'lab':
+        return (lesson.lab?.objectives ?? []).every(
+          (objective) => progress.objectives[objective.id] === true,
+        );
+      case 'quiz':
+        return lesson.quiz.every((question) => progress.quiz[question.id] === true);
+      default:
+        return true;
+    }
+  })();
+
+  // Once finished, every step is browsable: revision must never be gated.
+  const complete = isLessonComplete(lessonPath);
+  const isLast = stepIndex === steps.length - 1;
+  const next = nextLessonIn(chapter, lesson);
 
   return (
-    <div className="flex flex-col gap-12">
-      <section aria-labelledby="drills-heading">
-        <SectionHeading>
-          <span id="drills-heading">Drill · type the command</span>
-        </SectionHeading>
-        <div className="flex flex-col gap-3">
-          {lesson.drills.map((drill, index) => (
-            <DrillCard
-              key={drill.id}
-              drill={drill}
-              index={index}
-              total={lesson.drills.length}
-              initialAnswer={hydrated ? progress.drills[drill.id]?.answer : undefined}
-              onSolved={(answer) => recordDrill(lesson.id, drill.id, answer)}
-            />
-          ))}
-        </div>
-      </section>
+    <div className="flex min-h-dvh flex-col">
+      <LessonHeader
+        lessonTitle={lesson.title}
+        chapterTitle={chapter.title}
+        chapterPath={chapter.path}
+        lessonNumber={lesson.number}
+        lessonCount={chapter.lessons.length}
+        steps={steps}
+        stepIndex={stepIndex}
+        unlockedThrough={complete ? steps.length - 1 : stepIndex}
+        onSelect={goTo}
+      />
 
-      {lesson.terminal ? (
-        <section aria-labelledby="practice-heading">
-          <SectionHeading>
-            <span id="practice-heading">Practice · real prompt, safe machine</span>
-          </SectionHeading>
-          <p className="prose-lesson text-fg mb-4 max-w-[66ch]">
-            <RichText>{lesson.terminal.brief}</RichText>
-          </p>
+      {/* Content scrolls; the terminal rail beside it does not. */}
+      <div className="flex flex-1 items-stretch">
+        <div className="min-w-0 flex-1">
+          <PageShell wide={showsTerminal}>
+            <p className="text-faint mb-6 font-mono text-[11px] uppercase tracking-[0.12em]">
+              Step {stepIndex + 1} of {steps.length} · {LESSON_STEP_LABELS[step]} —{' '}
+              <span className="normal-case tracking-normal">{LESSON_STEP_HINTS[step]}</span>
+            </p>
 
-          <Terminal
-            onCommand={handleCommand}
-            startingDirectory={lesson.terminal.cwd}
-            label={lesson.slug}
-          />
+            {step === 'learn' ? <LearnStep lesson={lesson} /> : null}
+            {step === 'commands' ? <CommandsStep lesson={lesson} /> : null}
+            {step === 'drill' ? (
+              <DrillStep
+                lesson={lesson}
+                progress={progress}
+                hydrated={hydrated}
+                onSolved={(drillId, answer) => recordDrill(lessonPath, drillId, answer)}
+              />
+            ) : null}
+            {step === 'lab' && lesson.lab ? (
+              <LabStep lab={lesson.lab} progress={progress} hydrated={hydrated} />
+            ) : null}
+            {step === 'quiz' ? (
+              <QuizStep
+                lesson={lesson}
+                progress={progress}
+                hydrated={hydrated}
+                onCorrect={(questionId) => recordQuiz(lessonPath, questionId)}
+              />
+            ) : null}
+            {step === 'recap' ? (
+              <RecapStep lesson={lesson} chapter={chapter} nextLesson={next} />
+            ) : null}
 
-          <ul className="mt-4 flex flex-col gap-2">
-            {lesson.terminal.objectives.map((objective) => {
-              const done = hydrated && progress.objectives[objective.id] === true;
-              return (
-                <li
-                  key={objective.id}
-                  data-testid="objective"
-                  data-done={done}
-                  className={`bg-surface flex items-baseline gap-2.5 rounded-sm border px-3 py-2.5 font-serif text-[0.97rem] ${
-                    done ? 'border-pass' : 'border-line'
-                  }`}
-                >
-                  <span
-                    className={`shrink-0 font-mono text-xs ${done ? 'text-pass' : 'text-faint'}`}
-                    aria-hidden
+            {!isLast ? (
+              <div className="border-line mt-10 flex items-center gap-3 border-t pt-5">
+                {stepIndex > 0 ? (
+                  <Button variant="ghost" onClick={() => goTo(stepIndex - 1)}>
+                    ← Back
+                  </Button>
+                ) : (
+                  <Link
+                    href={`/learning/${chapter.path}`}
+                    className="text-faint hover:text-accent font-mono text-xs"
                   >
-                    {done ? '[✓]' : '[ ]'}
-                  </span>
-                  <span className={done ? 'text-muted' : 'text-fg'}>
-                    <RichText>{objective.text}</RichText>
-                  </span>
-                  <span className="sr-only">{done ? 'complete' : 'incomplete'}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
+                    ← {chapter.title}
+                  </Link>
+                )}
 
-      <section aria-labelledby="quiz-heading">
-        <SectionHeading>
-          <span id="quiz-heading">Check your understanding</span>
-        </SectionHeading>
-        <div className="flex flex-col gap-3">
-          {lesson.quiz.map((question) => (
-            <QuizCard
-              key={question.id}
-              question={question}
-              answered={hydrated && progress.quiz[question.id] === true}
-              onCorrect={() => recordQuiz(lesson.id, question.id)}
-            />
-          ))}
+                <span className="flex-1" />
+
+                <div className="flex flex-col items-end gap-1.5">
+                  <Button onClick={() => goTo(stepIndex + 1)} disabled={!canAdvance && !complete}>
+                    Next → {LESSON_STEP_LABELS[steps[stepIndex + 1]!]}
+                  </Button>
+                  {!canAdvance && !complete ? (
+                    <span className="text-faint font-mono text-[10.5px]">{blockedHint(step)}</span>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </PageShell>
         </div>
-      </section>
 
-      <section aria-labelledby="lab-heading">
-        <SectionHeading>
-          <span id="lab-heading">On your real machine</span>
-        </SectionHeading>
-        <div className="border-accent bg-accent-soft rounded border px-5 py-4">
-          <p className="prose-lesson text-fg text-[1.03rem]">
-            <RichText>{lesson.realMachineLab}</RichText>
-          </p>
-        </div>
-      </section>
+        {showsTerminal ? (
+          <TerminalDock
+            label={lesson.slug}
+            startingDirectory={lesson.lab?.cwd}
+            onCommand={handleCommand}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
-      {complete ? (
-        <p
-          className="border-line text-pass border-t pt-4 font-mono text-[11.5px]"
-          data-testid="lesson-complete"
+function blockedHint(step: LessonStep): string {
+  switch (step) {
+    case 'drill':
+      return 'Finish every drill to carry on.';
+    case 'lab':
+      return 'Complete every goal to carry on.';
+    case 'quiz':
+      return 'Answer every question correctly to carry on.';
+    default:
+      return '';
+  }
+}
+
+function LessonHeader({
+  lessonTitle,
+  chapterTitle,
+  chapterPath,
+  lessonNumber,
+  lessonCount,
+  steps,
+  stepIndex,
+  unlockedThrough,
+  onSelect,
+}: {
+  lessonTitle: string;
+  chapterTitle: string;
+  chapterPath: string;
+  lessonNumber: number;
+  lessonCount: number;
+  steps: LessonStep[];
+  stepIndex: number;
+  unlockedThrough: number;
+  onSelect: (index: number) => void;
+}) {
+  return (
+    <div className="border-line bg-surface sticky top-14 z-20 border-b px-5 py-3 sm:px-7">
+      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2">
+        <Link
+          href={`/learning/${chapterPath}`}
+          className="text-faint hover:text-accent shrink-0 font-mono text-[11px]"
         >
-          ✓ Lesson complete
-        </p>
-      ) : null}
+          ← {chapterTitle}
+        </Link>
+        <span className="text-faint font-mono text-[11px]">
+          Lesson {lessonNumber} of {lessonCount}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-bold">
+          {lessonTitle}
+        </span>
+
+        <ol className="flex shrink-0 items-center gap-1">
+          {steps.map((step, index) => {
+            const reachable = index <= unlockedThrough;
+            return (
+              <li key={step}>
+                <button
+                  type="button"
+                  onClick={() => reachable && onSelect(index)}
+                  disabled={!reachable}
+                  title={LESSON_STEP_LABELS[step]}
+                  aria-current={index === stepIndex ? 'step' : undefined}
+                  aria-label={`Step ${index + 1}: ${LESSON_STEP_LABELS[step]}`}
+                  className={`block size-2.5 rounded-full transition-colors ${
+                    index === stepIndex
+                      ? 'bg-accent'
+                      : index < unlockedThrough || reachable
+                        ? 'bg-muted hover:bg-accent'
+                        : 'bg-line'
+                  } ${reachable ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                />
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }

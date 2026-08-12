@@ -1,6 +1,6 @@
 'use client';
 
-import { createMintShell, stripAnsi, type Shell } from '@linuxguide/vsh';
+import { createLabShell, stripAnsi, type Shell } from '@linuxguide/vsh';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLEAR_SCREEN, parseAnsiLines, type AnsiSpan } from '@/lib/ansi';
 
@@ -8,6 +8,8 @@ export interface CommandRun {
   line: string;
   /** stdout with escape codes removed — what objective checks receive. */
   output: string;
+  /** stderr with escape codes removed. Error messages are teachable content. */
+  errorOutput: string;
   shell: Shell;
 }
 
@@ -41,7 +43,7 @@ export function Terminal({
   label?: string;
 }) {
   const shell = useMemo(() => {
-    const created = createMintShell();
+    const created = createLabShell();
     if (startingDirectory) created.execute(`cd ${startingDirectory}`);
     return created;
   }, [startingDirectory]);
@@ -50,7 +52,7 @@ export function Terminal({
     {
       id: 0,
       kind: 'system',
-      spans: [{ text: 'Linux Mint 22 (Wilma) — sandbox shell', bold: false, color: 'green' }],
+      spans: [{ text: 'Linux practice shell', bold: false, color: 'green' }],
     },
     {
       id: 1,
@@ -96,19 +98,29 @@ export function Terminal({
     // renderer stays a plain ANSI consumer.
     if (CLEAR_SCREEN.test(result.stdout)) {
       setLines([]);
-      setPrompt(shell.prompt);
-      return;
+    } else {
+      append([
+        {
+          kind: 'input',
+          spans: [{ text: line, bold: false, color: null }],
+          prompt: submittedPrompt,
+        },
+        ...parseAnsiLines(result.stdout).map((spans) => ({ kind: 'stdout' as const, spans })),
+        ...parseAnsiLines(result.stderr).map((spans) => ({ kind: 'stderr' as const, spans })),
+      ]);
     }
 
-    const additions: Omit<TerminalLine, 'id'>[] = [
-      { kind: 'input', spans: [{ text: line, bold: false, color: null }], prompt: submittedPrompt },
-      ...parseAnsiLines(result.stdout).map((spans) => ({ kind: 'stdout' as const, spans })),
-      ...parseAnsiLines(result.stderr).map((spans) => ({ kind: 'stderr' as const, spans })),
-    ];
-
-    append(additions);
     setPrompt(shell.prompt);
-    onCommand?.({ line: line.trim(), output: stripAnsi(result.stdout), shell });
+
+    // Fires for every command, `clear` included — an objective must never be
+    // impossible to satisfy just because its command also wiped the screen.
+    // Both streams are passed: a lesson about error messages needs stderr.
+    onCommand?.({
+      line: line.trim(),
+      output: stripAnsi(result.stdout),
+      errorOutput: stripAnsi(result.stderr),
+      shell,
+    });
   }, [append, input, onCommand, shell]);
 
   const handleKeyDown = useCallback(
@@ -153,7 +165,7 @@ export function Terminal({
     <div className="border-line bg-term-bg overflow-hidden rounded border shadow-sm">
       <div className="bg-term-chrome text-term-dim flex items-center gap-3 border-b border-[#2c2419] px-3 py-2 font-mono text-[11px]">
         <span className="size-2.5 rounded-full bg-[#3a2f21]" aria-hidden />
-        <span className="tracking-wider">ash@mint-lab: {label}</span>
+        <span className="tracking-wider">ash@linux-box: {label}</span>
         <span className="ml-auto text-[10px] opacity-75">↑ history · Ctrl-L clear</span>
       </div>
 

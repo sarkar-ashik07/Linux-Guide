@@ -1,49 +1,114 @@
 /**
- * @linuxguide/curriculum — lesson content, its schema, and its validation.
+ * @linuxguide/curriculum — the programme, its shape, and its rules.
  *
  * Content is data, not components. The app decides how a lesson looks; this
- * package decides what a lesson *is*, and CI proves every lesson is completable
- * before it can ship.
+ * package decides what a lesson *is*, which order things unlock in, and proves
+ * in CI that every lesson can actually be completed before it ships.
  */
 
+import type { LessonStep } from './types';
+
 export type {
+  Chapter,
+  ChapterInput,
+  ChapterTest,
+  ChapterTestInput,
   CommandReference,
+  ContentPath,
+  Course,
+  CourseInput,
+  CourseLevel,
   Drill,
+  Lab,
   Lesson,
+  LessonInput,
   LessonSeo,
+  LessonStep,
   Objective,
   ObjectiveContext,
-  Phase,
   ProseBlock,
   QuizQuestion,
+  Recap,
   RichText,
-  TerminalTask,
+  TestItem,
 } from './types';
 
-export { PHASES, getPhase } from './phases';
+export { LESSON_STEPS, LESSON_STEP_HINTS, LESSON_STEP_LABELS } from './types';
+
+export { defineChapter, defineCourse, defineLesson } from './authoring';
 
 export {
-  LESSONS,
-  countLessons,
+  ALL_CHAPTERS,
+  ALL_LESSONS,
+  ALL_TESTS,
+  COURSES,
+  getChapter,
+  getChapterByPath,
+  getChapterOf,
+  getCourse,
+  getCourseOf,
   getLesson,
-  getLessonBySlug,
-  getLessonsForPhase,
-  getNextAvailableLesson,
-  getNextLesson,
-  getPreviousLesson,
-  isUnlocked,
+  getLessonByPath,
 } from './registry';
 
+export type {
+  ChapterNode,
+  CourseNode,
+  LessonNode,
+  NextUp,
+  ProgressLookup,
+  Status,
+  TestNode,
+} from './navigation';
+
 export {
+  areLessonsComplete,
+  buildCourseNode,
+  buildOutline,
+  findNextUp,
+  isChapterComplete,
+  isCourseComplete,
+  nextChapterIn,
+  nextLessonIn,
+  previousLessonIn,
+} from './navigation';
+
+export {
+  MAX_SENTENCE_WORDS,
+  bannedWordsIn,
+  chapterSchema,
+  chapterTestSchema,
+  courseSchema,
   drillSchema,
-  lessonIdSchema,
   lessonSchema,
-  phaseSchema,
+  longSentences,
   proseBlockSchema,
   quizQuestionSchema,
 } from './schema';
 
 export * as checks from './checks';
+
+/**
+ * The steps a given lesson actually has.
+ *
+ * Not every lesson needs every step: a concept lesson has nothing to type, and
+ * not every lesson deserves a sandbox. The runner walks this list rather than
+ * {@link LESSON_STEPS}, so an empty step is never shown as an empty screen.
+ */
+export function stepsFor(lesson: {
+  commands: unknown[];
+  drills: unknown[];
+  lab?: unknown;
+  quiz: unknown[];
+}): LessonStep[] {
+  const steps: LessonStep[] = ['learn'];
+  if (lesson.commands.length > 0) steps.push('commands');
+  if (lesson.drills.length > 0) steps.push('drill');
+  if (lesson.lab) steps.push('lab');
+  if (lesson.quiz.length > 0) steps.push('quiz');
+  steps.push('recap');
+  return steps;
+}
 
 /**
  * Normalises a learner's typed answer before it is matched.

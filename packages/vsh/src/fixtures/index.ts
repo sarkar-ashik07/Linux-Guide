@@ -1,1 +1,1 @@
-export { createMintFilesystem } from './mint';
+export { createLabFilesystem } from './lab';

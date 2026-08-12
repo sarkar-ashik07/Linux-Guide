@@ -78,6 +78,38 @@ export function Pill({ tone = 'neutral', children }: { tone?: PillTone; children
   );
 }
 
+/**
+ * The column every page is laid out in.
+ *
+ * Wide enough to use the screen rather than stranding content in a narrow strip
+ * with empty gutters either side. Line length is held to a readable measure by
+ * `prose-lesson` on the text itself, not by starving the whole page of width —
+ * so tables, terminals and command lists get the room they need.
+ */
+export function PageShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <div
+      className={`mx-auto w-full px-5 pb-24 pt-8 sm:px-8 lg:px-10 ${
+        wide ? 'max-w-none' : 'max-w-5xl'
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function PageTitle({ children }: { children: ReactNode }) {
+  return (
+    <h1 className="mb-2.5 mt-2.5 text-balance font-mono text-[27px] font-bold leading-tight tracking-tight">
+      {children}
+    </h1>
+  );
+}
+
+export function Lede({ children }: { children: ReactNode }) {
+  return <p className="prose-lesson text-muted max-w-[58ch] text-[1.05rem]">{children}</p>;
+}
+
 export function Eyebrow({ children }: { children: ReactNode }) {
   return (
     <p className="text-accent font-mono text-[10.5px] uppercase tracking-[0.14em]">{children}</p>

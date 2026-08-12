@@ -91,9 +91,9 @@ with an in-memory filesystem, and it deliberately knows nothing about React, the
 the network:
 
 ```ts
-import { createMintShell, stripAnsi } from '@linuxguide/vsh';
+import { createLabShell, stripAnsi } from '@linuxguide/vsh';
 
-const shell = createMintShell();
+const shell = createLabShell();
 shell.execute('cd /var/log');
 const { stdout } = shell.execute('grep -c "Failed password" auth.log');
 

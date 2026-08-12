@@ -7,7 +7,7 @@
  * rather than on screenshots.
  *
  * @example
- * const shell = createMintShell();
+ * const shell = createLabShell();
  * shell.execute('ls -la /etc').stdout;
  */
 
@@ -64,15 +64,15 @@ export type {
   SymlinkNode,
 } from './types';
 
-import { createMintFilesystem } from './fixtures/mint';
+import { createLabFilesystem } from './fixtures/lab';
 import { Shell, type ShellOptions } from './shell';
 
 /**
- * Creates a shell backed by the standard Linux Mint sandbox.
+ * Creates a shell backed by the standard Linux sandbox.
  *
  * This is the entry point the app and every lesson should use, so that a
  * learner's sandbox is identical everywhere.
  */
-export function createMintShell(options: Omit<ShellOptions, 'root'> = {}): Shell {
-  return new Shell({ ...options, root: createMintFilesystem() });
+export function createLabShell(options: Omit<ShellOptions, 'root'> = {}): Shell {
+  return new Shell({ ...options, root: createLabFilesystem() });
 }

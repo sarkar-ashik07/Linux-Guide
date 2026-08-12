@@ -8,7 +8,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stripAnsi } from '../src/ansi';
-import { createMintShell } from '../src/index';
+import { createLabShell } from '../src/index';
 import type { Shell } from '../src/shell';
 
 let shell: Shell;
@@ -23,7 +23,7 @@ function err(line: string): string {
 }
 
 beforeEach(() => {
-  shell = createMintShell();
+  shell = createLabShell();
 });
 
 describe('navigation', () => {
@@ -34,12 +34,12 @@ describe('navigation', () => {
   it('changes directory and updates the prompt', () => {
     shell.execute('cd /var/log');
     expect(run('pwd')).toBe('/var/log\n');
-    expect(shell.prompt).toBe('ash@mint-lab:/var/log$ ');
+    expect(shell.prompt).toBe('ash@linux-box:/var/log$ ');
   });
 
   it('contracts the home directory to a tilde in the prompt', () => {
     shell.execute('cd ~/lab');
-    expect(shell.prompt).toBe('ash@mint-lab:~/lab$ ');
+    expect(shell.prompt).toBe('ash@linux-box:~/lab$ ');
   });
 
   it('reports a missing directory without changing the cwd', () => {
@@ -86,7 +86,7 @@ describe('ls', () => {
 
 describe('reading files', () => {
   it('prints file contents', () => {
-    expect(run('cat /etc/hostname')).toBe('mint-lab\n');
+    expect(run('cat /etc/hostname')).toBe('linux-box\n');
   });
 
   it('refuses to cat a directory', () => {
@@ -203,7 +203,7 @@ describe('creating and changing files', () => {
 
   it('creates a symlink that resolves', () => {
     shell.execute('ln -s /etc/hostname /tmp/host-link');
-    expect(run('cat /tmp/host-link')).toBe('mint-lab\n');
+    expect(run('cat /tmp/host-link')).toBe('linux-box\n');
   });
 });
 
@@ -305,7 +305,7 @@ describe('session persistence', () => {
     shell.execute('cd /home/ash/restored');
     const snapshot = JSON.parse(JSON.stringify(shell.snapshot())) as unknown;
 
-    const revived = createMintShell();
+    const revived = createLabShell();
     expect(revived.restore(snapshot)).toBe(true);
     expect(stripAnsi(revived.execute('pwd').stdout)).toBe('/home/ash/restored\n');
   });
