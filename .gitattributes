@@ -1,0 +1,12 @@
+# Normalise line endings so a Windows checkout does not produce CRLF diffs
+# against Linux CI. Matches .editorconfig and Prettier's endOfLine: "lf".
+* text=auto eol=lf
+
+# Never touch binaries
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+
+# Generated; keep it out of diffs and language stats
+pnpm-lock.yaml linguist-generated=true -diff
