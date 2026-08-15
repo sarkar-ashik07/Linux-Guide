@@ -1,3 +1,4 @@
+import { commandMatches, outputContains } from '../../../checks';
 import type { ChapterTestInput } from '../../../types';
 
 /**
@@ -57,7 +58,7 @@ const test: ChapterTestInput = {
       question: 'Your prompt shows `~` and `pwd` prints `/home/ash`. What does that tell you?',
       options: [
         'The prompt is wrong and should be fixed',
-        '`~` is shorthand for your home folder, which is `/home/ash`',
+        '`~` is shorthand for your home directory, which is `/home/ash`',
         '`pwd` shows a different folder from the one you are in',
         '`~` means the folder is empty',
       ],
@@ -144,6 +145,17 @@ const test: ChapterTestInput = {
     },
     {
       kind: 'command',
+      id: 'test-read-file',
+      prompt:
+        'A colleague says the answer you need is written in `report.txt`, here in this directory. Put it on the screen.',
+      answer: 'cat report.txt',
+      accept: ['^cat report\\.txt$', '^cat \\./report\\.txt$'],
+      reject: ['cat', 'ls report.txt', 'ls -l report.txt', 'cat report', 'echo report.txt'],
+      explain:
+        '`cat` prints a file exactly as it is stored. It needs a target, because there is no default file for it to guess at.',
+    },
+    {
+      kind: 'command',
       id: 'test-echo',
       prompt: 'Print the words `it works` on the screen.',
       answer: 'echo it works',
@@ -153,6 +165,34 @@ const test: ChapterTestInput = {
         '`echo` prints whatever follows it. Quotes are optional here, and become necessary once the text contains special characters.',
     },
   ],
+  lab: {
+    brief:
+      'Four things to find out about this machine. No hints, and nothing here tells you which command to use.',
+    objectives: [
+      {
+        id: 'test-identify-self',
+        text: 'Find out which user you are acting as',
+        check: ({ line, output }) =>
+          commandMatches(line, /^whoami$/) && outputContains(output, 'ash'),
+      },
+      {
+        id: 'test-locate-self',
+        text: 'Print the full path of the directory you are in',
+        check: ({ output }) => outputContains(output, '/home/ash'),
+      },
+      {
+        id: 'test-list-long',
+        text: 'List this directory in long form',
+        check: ({ line }) => commandMatches(line, /^ls -l$/),
+      },
+      {
+        id: 'test-read-the-only-file',
+        text: 'Read the one thing here that is a file rather than a directory',
+        check: ({ output }) => outputContains(output, 'Everything is a file'),
+      },
+    ],
+    solution: ['whoami', 'pwd', 'ls -l', 'cat report.txt'],
+  },
 };
 
 export default test;

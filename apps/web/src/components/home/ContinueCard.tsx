@@ -35,19 +35,35 @@ export function ContinueCard() {
   const href =
     nextUp.kind === 'lesson'
       ? `/learning/${nextUp.lesson.path}`
-      : `/learning/${nextUp.chapter.path}/test`;
+      : nextUp.kind === 'milestone'
+        ? `/learning/${nextUp.milestone.path}`
+        : `/learning/${nextUp.chapter.path}/test`;
 
-  const title = nextUp.kind === 'lesson' ? nextUp.lesson.title : `${nextUp.chapter.title} — test`;
+  const title =
+    nextUp.kind === 'lesson'
+      ? nextUp.lesson.title
+      : nextUp.kind === 'milestone'
+        ? nextUp.milestone.title
+        : `${nextUp.chapter.title} — test`;
 
   const resumeStep =
     nextUp.kind === 'lesson' ? lessonProgress(nextUp.lesson.path).lastStep : undefined;
 
   const started = hydrated && completedCount > 0;
 
+  const eyebrow =
+    nextUp.kind === 'test'
+      ? 'Next — chapter test'
+      : nextUp.kind === 'milestone'
+        ? 'Next — milestone exam'
+        : started
+          ? 'Continue'
+          : 'Start here';
+
   return (
     <div className="border-line bg-surface rounded border p-5">
       <p className="text-faint mb-3 font-mono text-[10px] font-bold uppercase tracking-[0.12em]">
-        {nextUp.kind === 'test' ? 'Next — chapter test' : started ? 'Continue' : 'Start here'}
+        {eyebrow}
       </p>
 
       <p className="mb-1 font-mono text-lg font-bold">{title}</p>

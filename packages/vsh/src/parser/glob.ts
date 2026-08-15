@@ -9,6 +9,7 @@
 import type { FileSystem } from '../fs/filesystem';
 import { isDirectory } from '../fs/node';
 import { basename, dirname, resolve } from '../fs/path';
+import { compareNames } from '../collate';
 
 const GLOB_CHARS = /[*?[]/;
 
@@ -67,7 +68,7 @@ export function expandGlob(fs: FileSystem, pattern: string, cwd: string, home: s
   const regex = globToRegExp(namePattern);
   const matches = Object.keys(parent.children)
     .filter((name) => !name.startsWith('.') && regex.test(name))
-    .sort((a, b) => a.localeCompare(b, 'en'));
+    .sort(compareNames);
 
   if (matches.length === 0) return [pattern];
 

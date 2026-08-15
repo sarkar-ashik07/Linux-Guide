@@ -5,11 +5,62 @@
  * parses correctly without every command hand-rolling its own argv loop.
  */
 
-import type { ParsedFlags } from '../types';
+import type { CommandSpec, ParsedFlags } from '../types';
 
 export interface FlagParseResult {
   flags: ParsedFlags;
   operands: string[];
+}
+
+/**
+ * The two flags every command answers, handled centrally by the shell.
+ *
+ * They are excluded from validation so a command does not have to list them.
+ */
+const UNIVERSAL_LONG = new Set(['help', 'version']);
+
+/**
+ * `ls` and `grep` document exit 2 for a usage error; most coreutils use 1.
+ * Beginners are told to read the exit code, so it has to be the real one.
+ */
+const USAGE_EXIT_2 = new Set(['ls', 'grep', 'find']);
+
+/**
+ * Refuses any flag the command does not implement.
+ *
+ * Returns the GNU refusal, or `null` when every flag given is supported. This
+ * is the guard that stops an unimplemented flag from becoming a wrong answer:
+ * being unable to do something is fine, appearing to do it is not.
+ */
+export function rejectUnknownFlags(
+  command: CommandSpec,
+  flags: ParsedFlags,
+): { message: string; code: number } | null {
+  const known = new Set(command.knownFlags ?? []);
+  const knownLong = new Set(command.knownLongFlags ?? []);
+  const code = USAGE_EXIT_2.has(command.name) ? 2 : 1;
+
+  for (const letter of Object.keys(flags.short)) {
+    if (known.has(letter)) continue;
+    return {
+      message:
+        `${command.name}: invalid option -- '${letter}'\n` +
+        `Try '${command.name} --help' for more information.`,
+      code,
+    };
+  }
+
+  for (const name of Object.keys(flags.long)) {
+    if (knownLong.has(name) || UNIVERSAL_LONG.has(name)) continue;
+    return {
+      message:
+        `${command.name}: unrecognized option '--${name}'\n` +
+        `Try '${command.name} --help' for more information.`,
+      code,
+    };
+  }
+
+  return null;
 }
 
 export function parseFlags(argv: string[], valueFlags: readonly string[] = []): FlagParseResult {
@@ -45,8 +96,10 @@ export function parseFlags(argv: string[], valueFlags: readonly string[] = []): 
       continue;
     }
 
-    // Numeric shorthand such as `head -20`.
-    if (/^-\d+$/.test(argument)) {
+    // Numeric shorthand such as `head -20`, but only where a count is what a
+    // number could mean. Reading it unconditionally swallowed `ls -1`, which
+    // is a flag in its own right and nothing to do with counting.
+    if (/^-\d+$/.test(argument) && valueFlags.includes('n')) {
       flags.values.n = argument.slice(1);
       continue;
     }

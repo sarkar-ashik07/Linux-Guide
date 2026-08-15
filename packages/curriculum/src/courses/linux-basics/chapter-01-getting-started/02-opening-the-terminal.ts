@@ -68,7 +68,7 @@ export default defineLesson({
     {
       type: 'terminal',
       caption: 'Typing date and pressing Enter',
-      lines: ['ash@linux-box:~$ date', 'Tue 12 Aug 2025 11:04:23 BST', 'ash@linux-box:~$ '],
+      lines: ['ash@linux-box:~$ date', 'Tue 12 Aug 2025 11:04:23 UTC', 'ash@linux-box:~$ '],
     },
     {
       type: 'paragraph',
@@ -85,7 +85,7 @@ export default defineLesson({
     },
     {
       type: 'terminal',
-      lines: ['ash@linux-box:~$ Date', 'Date: command not found', 'ash@linux-box:~$ '],
+      lines: ['ash@linux-box:~$ Date', 'bash: Date: command not found', 'ash@linux-box:~$ '],
     },
     {
       type: 'paragraph',

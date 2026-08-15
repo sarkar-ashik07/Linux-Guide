@@ -99,7 +99,23 @@ function DrillCard({
   const [value, setValue] = useState(initialAnswer ?? '');
   const [verdict, setVerdict] = useState<Verdict>(initialAnswer ? 'correct' : 'unanswered');
   const [revealed, setRevealed] = useState(false);
+  const [touched, setTouched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  /*
+   * Saved progress arrives *after* mount, so `useState` has already run with an
+   * empty value by the time it lands. Without this the card renders blank on
+   * every reload even though the drill was passed — which is exactly what the
+   * "progress survives a reload" journey test catches.
+   *
+   * Skipped once the learner has typed, so a late load can never overwrite work
+   * in progress.
+   */
+  useEffect(() => {
+    if (initialAnswer === undefined || touched) return;
+    setValue(initialAnswer);
+    setVerdict('correct');
+  }, [initialAnswer, touched]);
 
   useEffect(() => {
     if (initialAnswer === undefined) inputRef.current?.focus();
@@ -141,7 +157,10 @@ function DrillCard({
           <input
             ref={inputRef}
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => {
+              setTouched(true);
+              setValue(event.target.value);
+            }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return;
               event.preventDefault();

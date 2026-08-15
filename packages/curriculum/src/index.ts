@@ -24,22 +24,38 @@ export type {
   LessonInput,
   LessonSeo,
   LessonStep,
+  Milestone,
+  MilestoneInput,
   Objective,
   ObjectiveContext,
   ProseBlock,
+  QueryEngine,
+  QueryResult,
   QuizQuestion,
   Recap,
   RichText,
+  SqlObjectiveContext,
   TestItem,
+  TrackId,
 } from './types';
 
 export { LESSON_STEPS, LESSON_STEP_HINTS, LESSON_STEP_LABELS } from './types';
 
-export { defineChapter, defineCourse, defineLesson } from './authoring';
+export {
+  defineChapter,
+  defineCourse,
+  defineLesson,
+  defineSqlChapter,
+  defineSqlCourse,
+  defineSqlLesson,
+} from './authoring';
+
+export type { SqlChapterInput, SqlCourseInput, SqlLessonInput } from './authoring';
 
 export {
   ALL_CHAPTERS,
   ALL_LESSONS,
+  ALL_MILESTONES,
   ALL_TESTS,
   COURSES,
   getChapter,
@@ -49,12 +65,15 @@ export {
   getCourseOf,
   getLesson,
   getLessonByPath,
+  getMilestone,
+  getMilestoneByPath,
 } from './registry';
 
 export type {
   ChapterNode,
   CourseNode,
   LessonNode,
+  MilestoneNode,
   NextUp,
   ProgressLookup,
   Status,
@@ -66,8 +85,10 @@ export {
   buildCourseNode,
   buildOutline,
   findNextUp,
+  isChapterCleared,
   isChapterComplete,
   isCourseComplete,
+  isMilestonePassed,
   nextChapterIn,
   nextLessonIn,
   previousLessonIn,
@@ -80,13 +101,23 @@ export {
   chapterTestSchema,
   courseSchema,
   drillSchema,
+  labSchema,
   lessonSchema,
   longSentences,
+  milestoneSchema,
   proseBlockSchema,
   quizQuestionSchema,
+  sqlChapterSchema,
+  sqlChapterTestSchema,
+  sqlCourseSchema,
+  sqlLabSchema,
+  sqlLessonSchema,
+  sqlMilestoneSchema,
 } from './schema';
 
 export * as checks from './checks';
+export * as sqlChecks from './sql-checks';
+export type { QueryRow } from './sql-checks';
 
 /**
  * The steps a given lesson actually has.

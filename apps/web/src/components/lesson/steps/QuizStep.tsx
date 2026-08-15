@@ -89,6 +89,12 @@ function QuizCard({
   const [wrongChoices, setWrongChoices] = useState<number[]>([]);
   const [settled, setSettled] = useState(alreadyAnswered);
 
+  // Same late-hydration problem as the drill card: storage is read after mount,
+  // so a question answered in an earlier session would render unanswered.
+  useEffect(() => {
+    if (alreadyAnswered) setSettled(true);
+  }, [alreadyAnswered]);
+
   const choose = (choice: number) => {
     if (settled) return;
     if (choice === question.answer) {

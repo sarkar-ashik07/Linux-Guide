@@ -69,6 +69,14 @@ export function Terminal({
   const [prompt, setPrompt] = useState(shell.prompt);
   const [input, setInput] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  /**
+   * Set while a command is blocking, so `Ctrl-C` has something to cancel.
+   *
+   * The engine stays synchronous and merely reports how long a command *would*
+   * take; the waiting happens here. Without it `Ctrl-C` — which Chapter 1 calls
+   * the most important key there is — could never be practised.
+   */
+  const [running, setRunning] = useState<{ timer: number } | null>(null);
 
   const nextId = useRef(2);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -121,11 +129,56 @@ export function Terminal({
       errorOutput: stripAnsi(result.stderr),
       shell,
     });
+
+    // A blocking command holds the prompt until it finishes or is interrupted.
+    if (result.blocksForMs && result.blocksForMs > 0) {
+      const timer = window.setTimeout(() => setRunning(null), result.blocksForMs);
+      setRunning({ timer });
+    }
   }, [append, input, onCommand, shell]);
+
+  /** Stops whatever is running, the way a real `Ctrl-C` does. */
+  const interrupt = useCallback(() => {
+    if (!running) return;
+    window.clearTimeout(running.timer);
+    setRunning(null);
+    append([{ kind: 'stdout', spans: [{ text: '^C', bold: false, color: null }] }]);
+
+    // Reported like a command, with the same `^C` a real terminal echoes, so a
+    // lab can set a goal for stopping something. Chapter 1 calls this the most
+    // important key there is; without this it could be read about but never
+    // checked. No command is named `^C`, so no other objective can match it.
+    onCommand?.({ line: '^C', output: '', errorOutput: '', shell });
+  }, [append, onCommand, running, shell]);
+
+  // A command still counting down when the lesson moves on would fire into an
+  // unmounted component.
+  useEffect(
+    () => () => {
+      if (running) window.clearTimeout(running.timer);
+    },
+    [running],
+  );
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       const { history } = shell.session;
+
+      if (event.key === 'c' && event.ctrlKey) {
+        // Only meaningful while something is running; otherwise leave the
+        // browser's own copy shortcut alone.
+        if (running) {
+          event.preventDefault();
+          interrupt();
+        }
+        return;
+      }
+
+      // Everything below is line editing, which a blocked shell does not do.
+      if (running) {
+        event.preventDefault();
+        return;
+      }
 
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -153,12 +206,35 @@ export function Terminal({
         setInput(history[index] ?? '');
         return;
       }
+      if (event.key === 'Tab') {
+        // Without this the browser moves focus to the next control, which is
+        // the single most jarring thing a terminal can do.
+        event.preventDefault();
+
+        const { line: completed, candidates } = shell.complete(input);
+        if (completed !== input) {
+          setInput(completed);
+          return;
+        }
+        // The line could not advance. A real shell prints the choices, and
+        // seeing them is how a learner discovers what is there.
+        if (candidates.length > 1) {
+          append([
+            { kind: 'input', spans: [{ text: input, bold: false, color: null }], prompt },
+            {
+              kind: 'stdout',
+              spans: [{ text: candidates.join('  '), bold: false, color: null }],
+            },
+          ]);
+        }
+        return;
+      }
       if (event.key === 'l' && event.ctrlKey) {
         event.preventDefault();
         setLines([]);
       }
     },
-    [historyIndex, shell, submit],
+    [append, historyIndex, input, interrupt, prompt, running, shell, submit],
   );
 
   return (
@@ -166,7 +242,9 @@ export function Terminal({
       <div className="bg-term-chrome text-term-dim flex items-center gap-3 border-b border-[#2c2419] px-3 py-2 font-mono text-[11px]">
         <span className="size-2.5 rounded-full bg-[#3a2f21]" aria-hidden />
         <span className="tracking-wider">ash@linux-box: {label}</span>
-        <span className="ml-auto text-[10px] opacity-75">↑ history · Ctrl-L clear</span>
+        <span className="ml-auto text-[10px] opacity-75">
+          Tab completes · ↑ history · Ctrl-L clear
+        </span>
       </div>
 
       <div
@@ -197,17 +275,25 @@ export function Terminal({
           </div>
         ))}
 
+        {/*
+          The input stays mounted and focusable while a command runs. Hiding it
+          would move focus to the body, and `Ctrl-C` — the whole point of having
+          something running — would never reach the handler.
+        */}
         <div className="flex items-center gap-2">
           <label htmlFor="terminal-input" className="text-term-dim shrink-0">
-            {prompt}
+            {running ? <span role="status">running… press Ctrl-C to stop</span> : prompt}
           </label>
           <input
             id="terminal-input"
             ref={inputRef}
-            value={input}
+            value={running ? '' : input}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={handleKeyDown}
-            className="text-term-fg caret-term-fg min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none"
+            readOnly={running !== null}
+            className={`text-term-fg min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none ${
+              running ? 'caret-transparent' : 'caret-term-fg'
+            }`}
             spellCheck={false}
             autoComplete="off"
             autoCapitalize="off"

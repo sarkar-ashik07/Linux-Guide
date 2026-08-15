@@ -25,6 +25,27 @@ import { basename, dirname, ROOT, segments } from './path';
 
 const MAX_SYMLINK_HOPS = 16;
 
+/** One node from a tree walk. `denied` marks a directory that could not be read. */
+export interface WalkEntry {
+  path: string;
+  node: FsNode;
+  denied?: boolean;
+}
+
+/**
+ * Hands a freshly cloned node, and everything below it, to a user.
+ *
+ * The group is the user's primary one — the first in their list — which is
+ * what a newly created file gets on Linux.
+ */
+function giveTo(node: FsNode, user: ShellUser): void {
+  node.owner = user.name;
+  node.group = user.groups[0] ?? user.name;
+  if (isDirectory(node)) {
+    for (const child of Object.values(node.children)) giveTo(child, user);
+  }
+}
+
 export interface AccessOptions {
   /** When present, permission bits are enforced against this user. */
   user?: ShellUser;
@@ -153,6 +174,13 @@ export class FileSystem {
 
   writeFile(path: string, content: string, options: AccessOptions = {}): void {
     const command = options.command ?? 'vsh';
+    /*
+     * `/dev/null` swallows whatever is written to it and always reads back
+     * empty. Modelling it as an ordinary file meant `2> /dev/null` quietly
+     * *collected* the errors it is supposed to discard, and the next `cat`
+     * printed them — the opposite of what Chapter 8 teaches it for.
+     */
+    if (path === '/dev/null') return;
     const parent = this.parentDirectory(path, options);
     const name = basename(path);
     const existing = parent.children[name];
@@ -234,11 +262,27 @@ export class FileSystem {
     delete parent.children[name];
   }
 
-  /** Copies a node. `cp` semantics: into a directory, or to a new name. */
-  copy(source: string, destination: string, options: AccessOptions = {}): void {
+  /**
+   * Copies a node. `cp` semantics: into a directory, or to a new name.
+   *
+   * `reown` gives the copy to whoever is running the command, which is what
+   * makes `cp` different from `mv`: a copy is a *new* file, so it belongs to
+   * the person who made it, while a move is the same file under a new name and
+   * keeps its owner. Copying a root-owned file into your own directory and
+   * still not being able to write it is the bug this exists to stop.
+   *
+   * The mode is deliberately left alone — `cp` takes the source's permission
+   * bits, which is why the copy of a runnable script is still runnable.
+   */
+  copy(
+    source: string,
+    destination: string,
+    options: AccessOptions & { reown?: boolean } = {},
+  ): void {
     const command = options.command ?? 'cp';
     const node = this.mustLookup(source, { ...options, followSymlinks: false });
     const clone = cloneNode(node);
+    if (options.reown && options.user) giveTo(clone, options.user);
 
     const destinationNode = this.lookup(destination, options);
     if (destinationNode && isDirectory(destinationNode)) {
@@ -250,6 +294,7 @@ export class FileSystem {
   }
 
   move(source: string, destination: string, options: AccessOptions = {}): void {
+    // No `reown`: a move keeps the owner, because it is the same file.
     this.copy(source, destination, { ...options, command: options.command ?? 'mv' });
     this.remove(source, { ...options, recursive: true, command: options.command ?? 'mv' });
   }
@@ -270,20 +315,32 @@ export class FileSystem {
    * Symlinks are reported but never followed — matching `find`'s default and
    * guaranteeing termination.
    */
-  *walk(start: string, options: AccessOptions = {}): Generator<{ path: string; node: FsNode }> {
+  *walk(start: string, options: AccessOptions = {}): Generator<WalkEntry> {
     const root = this.lookup(start, { ...options, followSymlinks: false });
     if (!root) return;
-    yield* this.walkNode(start, root);
+    yield* this.walkNode(start, root, options);
   }
 
-  private *walkNode(path: string, node: FsNode): Generator<{ path: string; node: FsNode }> {
-    yield { path, node };
-    if (!isDirectory(node)) return;
+  /*
+   * A directory you may not read is still reported, but is not descended into
+   * — which is what `find` does, and the reason it prints a result line and an
+   * error for the same path. Without this, `find /root` listed the contents of
+   * a directory Chapter 3 teaches you cannot open.
+   */
+  private *walkNode(path: string, node: FsNode, options: AccessOptions): Generator<WalkEntry> {
+    if (!isDirectory(node)) {
+      yield { path, node };
+      return;
+    }
+    const readable = !options.user || canRead(node, options.user, options.elevated ?? false);
+    yield readable ? { path, node } : { path, node, denied: true };
+    if (!readable) return;
+
     for (const name of Object.keys(node.children).sort()) {
       const child = node.children[name];
       if (!child) continue;
       const childPath = path === ROOT ? `${ROOT}${name}` : `${path}/${name}`;
-      yield* this.walkNode(childPath, child);
+      yield* this.walkNode(childPath, child, options);
     }
   }
 

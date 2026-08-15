@@ -21,27 +21,35 @@ This app sits between them. A learner gets a real prompt with real semantics —
 bits that actually deny, pipes that actually pipe, `sudo` that actually elevates for exactly
 one command — and every lesson ends by sending them to their own machine to do it for real.
 
-Progress is measured by **verified competence**, never by pages viewed: a lesson completes
-only when its drills, quiz and terminal objectives all pass, and passed drills return on a
-spaced schedule so nothing is learned once and forgotten.
+Progress is measured by **verified competence**, never by pages viewed. A lesson runs as six
+steps — read, commands, drill, lab, quiz, recap — and will not let you move on until the
+step is genuinely done. Lessons unlock one at a time; a chapter test needs every answer
+right **and** every terminal goal met before the next chapter opens. Every few chapters a
+milestone exam asks for all of them at once, on a machine the learner has not seen. Passed
+drills return on a spaced schedule, so nothing is learned once and forgotten.
+
+The course teaches **Linux**, not a distribution. Nothing in it is true only on Ubuntu, or
+only on Fedora.
 
 ## Status
 
-| Package                            | State                                                            |
-| ---------------------------------- | ---------------------------------------------------------------- |
-| `@linuxguide/vsh` — shell emulator | **Complete.** 53 commands, 118 tests.                            |
-| `@linuxguide/curriculum` — lessons | **Phase 0 authored** (4 lessons). Schema, validation, 157 tests. |
-| `@linuxguide/web` — Next.js app    | **Working end to end.** 22 unit tests, 7 Playwright journeys.    |
+| Package                            | State                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| `@linuxguide/vsh` — shell emulator | **Complete.** 62 commands, a package manager, Tab completion, 387 tests.      |
+| `@linuxguide/curriculum` — content | **Chapters 1–10 + 3 milestones** (53 lessons, 10 tests, 3 exams). 1364 tests. |
+| `@linuxguide/web` — Next.js app    | **Working end to end.** 36 unit tests, 27 Playwright journeys.                |
 
-**297 unit tests** pass across the workspace (118 + 157 + 22), plus **7 Playwright journeys**
-against a production build. Typecheck, lint and formatting are clean. Run `pnpm verify` and
+**1,787 unit tests** pass across the workspace, plus **27 Playwright journeys** against a
+production build. Typecheck, lint and formatting are clean. Run `pnpm verify` and
 `pnpm test:e2e` to reproduce.
 
-Remaining before launch: authoring Phases 1–5 (the emulator already supports every command
-they need), accounts and sync, and analytics to find where learners stall.
+The programme is three courses of twelve, eight and eight chapters. Chapters 1 to 10 of
+Course 1 are written, along with the three milestone exams that gate Chapters 4, 7 and 10; the
+rest are outlined in [docs/curriculum/roadmap.md](docs/curriculum/roadmap.md).
 
-The curriculum blueprint — the full 11-phase syllabus the lessons are authored from — lives
-in [docs/curriculum/roadmap.md](docs/curriculum/roadmap.md).
+Remaining before launch: authoring Chapters 11–12 of Linux Basics, accounts and sync, and
+analytics to find where learners stall. Chapter 11 is blocked on emulator work — there is no
+process model yet, and modelling one honestly means teaching the engine about time.
 
 ---
 
@@ -80,9 +88,14 @@ linuxguide/
 │   ├── vsh/                  the Linux emulator — no DOM, no I/O, pure functions
 │   └── curriculum/           lesson content, schema and validation
 └── docs/
+    ├── authoring-chapters.md how to write a chapter — read before authoring content
     ├── architecture.md       how the pieces fit, and why
-    └── curriculum/           the syllabus the lessons are written from
+    └── curriculum/
+        └── roadmap.md        the programme: every course and chapter, in order
 ```
+
+`CLAUDE.md` at the root is the orientation file for coding agents: the model, the
+invariants, and the traps.
 
 ## The emulator
 
@@ -104,6 +117,13 @@ Because a command is a pure function from `(args, filesystem, session)` to
 `(stdout, stderr, exitCode)`, a lesson can assert on **real behaviour** in a unit test
 rather than on a screenshot. That property is what keeps the curriculum honest as it grows.
 
+**It fails closed.** Every flag a command accepts is declared, and everything else is
+refused with the real GNU message rather than silently ignored. Shell grammar it does not
+implement — command substitution, loops, job control — is named and refused, never
+misparsed as an argument. That is what lets the honesty guarantee be stated as a
+property rather than a hope: _the emulator never answers a question it cannot answer
+correctly._
+
 It models the things beginners actually get wrong:
 
 - Permission triads stop at the first match — an owner with `046` is **denied** read, and
@@ -124,8 +144,12 @@ See [packages/vsh/README.md](packages/vsh/README.md) for the full command surfac
    difference is documented in a comment explaining why. A learner who unlearns something
    later is worse off than one who never learned it.
 2. **Lessons are validated, not trusted.** Every drill's own model answer must satisfy its
-   own acceptance patterns, enforced by a test. A lesson that cannot be completed is a
-   production bug.
+   own acceptance patterns, and every lab must be completable by its own solution — both
+   enforced by tests. Every terminal transcript in **every chapter** is replayed against the
+   emulator and must match it character for character. A lesson that cannot be completed is
+   a production bug.
+3. **Plain language is a build gate.** Sentences over 25 words fail CI, as do words that
+   assume the reader already knows the thing being explained.
 
 ## License
 

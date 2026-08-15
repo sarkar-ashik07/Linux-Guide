@@ -8,6 +8,7 @@
 
 import { UsageError } from '../errors';
 import { hasFlag, flagValue } from '../parser/flags';
+import { posixToJs } from '../parser/regex';
 import type { CommandContext, CommandSpec } from '../types';
 import { compilePattern, fail, lines, ok, padStart, readOperands, toLines } from './helpers';
 
@@ -22,13 +23,16 @@ function inputLines(ctx: CommandContext, command: string): string[] {
 const sort: CommandSpec = {
   name: 'sort',
   summary: 'sort lines',
-  synopsis: 'sort [-n] [-r] [-u] [-k FIELD] [FILE...]',
+  synopsis: 'sort [-n] [-r] [-u] [-f] [-t SEP] [-k FIELD] [FILE...]',
   valueFlags: ['k', 't'],
+  knownFlags: ['n', 'r', 'u', 'f', 'k', 't'],
+  knownLongFlags: ['numeric-sort', 'reverse', 'unique', 'ignore-case'],
   readsStdin: true,
   run: (ctx) => {
     const numeric = hasFlag(ctx.flags, 'n', 'numeric-sort');
     const reverse = hasFlag(ctx.flags, 'r', 'reverse');
     const unique = hasFlag(ctx.flags, 'u', 'unique');
+    const foldCase = hasFlag(ctx.flags, 'f', 'ignore-case');
     const separator = ctx.flags.values.t ?? null;
     const keyField = ctx.flags.values.k ? Number.parseInt(ctx.flags.values.k, 10) : null;
 
@@ -39,8 +43,8 @@ const sort: CommandSpec = {
     };
 
     let sorted = [...inputLines(ctx, 'sort')].sort((a, b) => {
-      const left = keyOf(a);
-      const right = keyOf(b);
+      const left = foldCase ? keyOf(a).toLowerCase() : keyOf(a);
+      const right = foldCase ? keyOf(b).toLowerCase() : keyOf(b);
       if (numeric) {
         const difference = (Number.parseFloat(left) || 0) - (Number.parseFloat(right) || 0);
         if (difference !== 0) return difference;
@@ -57,17 +61,22 @@ const sort: CommandSpec = {
 const uniq: CommandSpec = {
   name: 'uniq',
   summary: 'collapse adjacent duplicate lines',
-  synopsis: 'uniq [-c] [-d] [-u] [FILE...]',
+  synopsis: 'uniq [-c] [-d] [-u] [-i] [FILE...]',
+  knownFlags: ['c', 'd', 'u', 'i'],
+  knownLongFlags: ['count', 'repeated', 'unique', 'ignore-case'],
   readsStdin: true,
   run: (ctx) => {
     const withCounts = hasFlag(ctx.flags, 'c', 'count');
     const onlyDuplicates = hasFlag(ctx.flags, 'd', 'repeated');
     const onlyUnique = hasFlag(ctx.flags, 'u', 'unique');
+    const foldCase = hasFlag(ctx.flags, 'i', 'ignore-case');
+    const same = (a: string, b: string): boolean =>
+      foldCase ? a.toLowerCase() === b.toLowerCase() : a === b;
 
     const groups: { value: string; count: number }[] = [];
     for (const line of inputLines(ctx, 'uniq')) {
       const last = groups.at(-1);
-      if (last?.value === line) last.count += 1;
+      if (last !== undefined && same(last.value, line)) last.count += 1;
       else groups.push({ value: line, count: 1 });
     }
 
@@ -90,6 +99,8 @@ const cut: CommandSpec = {
   summary: 'select fields or characters from each line',
   synopsis: 'cut -d DELIM -f LIST [FILE...] | cut -c LIST [FILE...]',
   valueFlags: ['d', 'f', 'c'],
+  knownFlags: ['d', 'f', 'c', 's'],
+  knownLongFlags: ['delimiter', 'fields', 'characters', 'only-delimited'],
   readsStdin: true,
   run: (ctx) => {
     const delimiter = flagValue(ctx.flags, 'd', '\t');
@@ -100,16 +111,20 @@ const cut: CommandSpec = {
     }
 
     const indices = parseRangeList(fieldSpec ?? charSpec ?? '1');
+    // -s drops lines with no delimiter at all, instead of echoing them whole.
+    const onlyDelimited = hasFlag(ctx.flags, 's', 'only-delimited');
 
     return lines(
-      inputLines(ctx, 'cut').map((line) => {
-        if (charSpec) return indices.map((index) => line[index - 1] ?? '').join('');
-        const fields = line.split(delimiter);
-        return indices
-          .map((index) => fields[index - 1])
-          .filter((value) => value !== undefined)
-          .join(delimiter);
-      }),
+      inputLines(ctx, 'cut')
+        .filter((line) => !onlyDelimited || charSpec !== undefined || line.includes(delimiter))
+        .map((line) => {
+          if (charSpec) return indices.map((index) => line[index - 1] ?? '').join('');
+          const fields = line.split(delimiter);
+          return indices
+            .map((index) => fields[index - 1])
+            .filter((value) => value !== undefined)
+            .join(delimiter);
+        }),
     );
   },
 };
@@ -134,17 +149,20 @@ function parseRangeList(specification: string): number[] {
 const tr: CommandSpec = {
   name: 'tr',
   summary: 'translate or delete characters',
-  synopsis: 'tr [-d] SET1 [SET2]',
+  synopsis: 'tr [-d] [-s] SET1 [SET2]',
+  knownFlags: ['d', 's'],
+  knownLongFlags: ['delete', 'squeeze-repeats'],
   readsStdin: true,
   run: (ctx) => {
     const [set1 = '', set2 = ''] = ctx.args;
     const deleting = hasFlag(ctx.flags, 'd', 'delete');
+    const squeezing = hasFlag(ctx.flags, 's', 'squeeze-repeats');
     const from = expandCharacterSet(set1);
     const to = expandCharacterSet(set2);
 
     return lines(
-      toLines(ctx.stdin).map((line) =>
-        [...line]
+      toLines(ctx.stdin).map((line) => {
+        const translated = [...line]
           .map((character) => {
             const index = from.indexOf(character);
             if (index === -1) return character;
@@ -152,8 +170,17 @@ const tr: CommandSpec = {
             // A short SET2 repeats its final character, as POSIX tr does.
             return to[index] ?? to.at(-1) ?? character;
           })
-          .join(''),
-      ),
+          .join('');
+        if (!squeezing) return translated;
+        // -s collapses a run of the same output character into one.
+        const squeezeSet = deleting || set2 === '' ? from : to;
+        return [...translated]
+          .filter(
+            (character, index, all) =>
+              index === 0 || character !== all[index - 1] || !squeezeSet.includes(character),
+          )
+          .join('');
+      }),
     );
   },
 };
@@ -180,7 +207,9 @@ function expandCharacterSet(set: string): string[] {
 const sed: CommandSpec = {
   name: 'sed',
   summary: 'stream editor — substitution only in this emulator',
-  synopsis: "sed 's/PATTERN/REPLACEMENT/[g]' [FILE...]",
+  synopsis: "sed [-E] 's/PATTERN/REPLACEMENT/[g]' [FILE...]",
+  knownFlags: ['E'],
+  knownLongFlags: ['regexp-extended'],
   readsStdin: true,
   run: (ctx) => {
     const script = ctx.args[0];
@@ -192,7 +221,11 @@ const sed: CommandSpec = {
     }
 
     const [, pattern = '', replacement = '', modifiers = ''] = substitution;
-    const regex = compilePattern(pattern, modifiers.includes('g') ? 'g' : '');
+    // sed reads a basic regular expression unless -E is given, exactly as grep
+    // does. The two tools disagreeing about their own dialect would be worse
+    // than either being wrong on its own.
+    const source = posixToJs(pattern, hasFlag(ctx.flags, 'E', 'regexp-extended'));
+    const regex = compilePattern(source, modifiers.includes('g') ? 'g' : '');
     if (!regex) return fail(`sed: -e expression #1, char 0: invalid regex`, 1);
 
     // The first operand is the script, so file operands start at index 1.
@@ -206,6 +239,7 @@ const awk: CommandSpec = {
   summary: 'field extraction — {print $N} in this emulator',
   synopsis: "awk [-F SEP] '{print $N}' [FILE...]",
   valueFlags: ['F'],
+  knownFlags: ['F'],
   readsStdin: true,
   run: (ctx) => {
     const program = ctx.args[0];
@@ -229,7 +263,13 @@ const awk: CommandSpec = {
             const index = /^\$(\d+)$/.exec(expression);
             if (index?.[1]) return fields[Number.parseInt(index[1], 10) - 1] ?? '';
             if (expression === 'NF') return String(fields.length);
-            return expression.replace(/^["']|["']$/g, '');
+            if (/^"[^"]*"$|^'[^']*'$/.test(expression)) return expression.slice(1, -1);
+            // Anything else — `$NF`, `$(i+1)`, a function call — is a program
+            // this emulator cannot run. Echoing the text back was worse than
+            // refusing: `{print $NF}` printed the literal string `$NF`.
+            throw new UsageError(
+              `awk: this emulator understands $0, $1..$N and NF, not '${expression}'`,
+            );
           })
           .join(' ');
       }),
@@ -258,9 +298,20 @@ const xargs: CommandSpec = {
   name: 'xargs',
   summary: 'turn stdin into arguments for another command',
   synopsis: 'xargs COMMAND',
+  // xargs carries another command's flags, so it checks its own argv below.
+  ownArgv: true,
   readsStdin: true,
   run: (ctx) => {
     if (ctx.argv.length === 0) return ok(ctx.stdin);
+    // Everything after `xargs` is the command to run, so a flag here is one
+    // this emulator has not implemented rather than one to pass along.
+    const leading = ctx.argv[0]!;
+    if (leading.startsWith('-')) {
+      return fail(
+        `xargs: this sandbox runs 'xargs COMMAND' with no options of its own.\n` +
+          `Try: xargs ${ctx.argv.slice(1).join(' ') || 'COMMAND'}`,
+      );
+    }
     const operands = ctx.stdin.split(/\s+/).filter(Boolean);
     if (operands.length === 0) return ctx.exec(ctx.argv.join(' '));
     return ctx.exec(`${ctx.argv.join(' ')} ${operands.join(' ')}`);

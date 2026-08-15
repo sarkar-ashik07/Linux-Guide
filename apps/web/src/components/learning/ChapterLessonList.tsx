@@ -69,46 +69,86 @@ export function ChapterLessonList({ chapterPath }: { chapterPath: string }) {
         })}
       </ol>
 
-      <TestRow
+      <ExamRow
         href={`/learning/${chapterPath}/test`}
+        title="Chapter test"
         status={node.test.status}
-        itemCount={node.test.itemCount}
         lockedReason={node.test.lockedReason}
+        blurb={`${node.test.itemCount} questions, then a terminal. Every answer must be right. Retake as often as you like.`}
       />
+
+      {/*
+        Rendered after the chapter test and marked out from it, because it is
+        not this chapter's exam — it covers everything up to here, and it is
+        what actually opens the next chapter.
+      */}
+      {node.milestone ? (
+        <ExamRow
+          href={`/learning/${node.milestone.milestone.path}`}
+          title={node.milestone.milestone.title}
+          status={node.milestone.status}
+          lockedReason={node.milestone.lockedReason}
+          blurb={`${coveredRange(
+            node.chapter.number,
+            node.milestone.milestone.covers.length,
+          )} in one exam. ${node.milestone.itemCount.toString()} questions, then a machine you have not seen before.`}
+          emphasis
+        />
+      ) : null}
     </div>
   );
 }
 
-function TestRow({
+/**
+ * Names the chapters a milestone covers.
+ *
+ * Coverage runs from the chapter after the previous milestone up to this one,
+ * so the range is contiguous and its length is all that is needed. Saying
+ * "Chapters 1 to 6" for the second milestone was wrong and read as though the
+ * learner had to revisit the whole course.
+ */
+function coveredRange(chapterNumber: number, covered: number): string {
+  const first = chapterNumber - covered + 1;
+  if (first >= chapterNumber) return `Everything from Chapter ${chapterNumber.toString()}`;
+  return `Everything from Chapters ${first.toString()} to ${chapterNumber.toString()}`;
+}
+
+function ExamRow({
   href,
+  title,
+  blurb,
   status,
-  itemCount,
   lockedReason,
+  emphasis = false,
 }: {
   href: string;
+  title: string;
+  blurb: string;
   status: Status;
-  itemCount: number;
   lockedReason?: string | undefined;
+  emphasis?: boolean;
 }) {
   const locked = status === 'locked';
 
   const row = (
     <div
-      className={`bg-inset flex items-baseline gap-3 rounded border border-dashed p-4 ${
-        status === 'complete' ? 'border-pass' : 'border-line'
-      } ${locked ? 'opacity-70' : 'hover:border-accent'}`}
+      className={`bg-inset flex items-baseline gap-3 rounded p-4 ${
+        emphasis ? 'border-2' : 'border border-dashed'
+      } ${status === 'complete' ? 'border-pass' : emphasis ? 'border-accent' : 'border-line'} ${
+        locked ? 'opacity-70' : 'hover:border-accent'
+      }`}
     >
       <span aria-hidden className={`shrink-0 font-mono text-sm ${TONE[status]}`}>
         {MARK[status]}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-[13.5px] font-bold">Chapter test</p>
+        <p className="font-mono text-[13.5px] font-bold">{title}</p>
         <p className="prose-lesson text-muted text-[0.9rem]">
           {status === 'complete'
             ? 'Passed. You can retake it any time.'
             : locked
               ? lockedReason
-              : `${itemCount} questions. Every answer must be right. Retake as often as you like.`}
+              : blurb}
         </p>
       </div>
     </div>

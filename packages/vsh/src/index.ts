@@ -12,6 +12,7 @@
  */
 
 export { Shell, type ShellOptions } from './shell';
+export { complete, type Completion } from './complete';
 export { FileSystem, type AccessOptions } from './fs/filesystem';
 export {
   createFile,

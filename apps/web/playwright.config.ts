@@ -27,5 +27,9 @@ export default defineConfig({
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
+    // Built into its own directory so this cannot overwrite the manifests of a
+    // dev server running on port 3000. Without it, `pnpm test:e2e` silently
+    // breaks every page of the app you are working in.
+    env: { NEXT_DIST_DIR: '.next-e2e' },
   },
 });

@@ -40,13 +40,17 @@ export default defineLesson({
       rows: [
         ['`ash`', 'The user you are acting as right now'],
         ['`linux-box`', 'The name of the machine you are on'],
-        ['`~`', 'Where you are. `~` is short for your home folder'],
+        ['`~`', 'Where you are. `~` is short for your home directory'],
         ['`$`', 'You are a normal user'],
       ],
     },
     {
       type: 'paragraph',
       text: 'The `@` and the `:` are only separators. They keep the parts apart so you can read them.',
+    },
+    {
+      type: 'note',
+      text: 'A **directory** is the same thing Windows calls a folder: a container holding files and other directories. This course says directory, because that is the word the commands use.',
     },
     { type: 'heading', text: 'The last character is the important one' },
     {
@@ -157,13 +161,13 @@ export default defineLesson({
       question: 'In the prompt `ash@linux-box:~$`, what does the `~` mean?',
       options: [
         'The machine is running slowly',
-        'You are in your home folder',
+        'You are in your home directory',
         'You are logged in over the network',
         'There are unsaved changes',
       ],
       answer: 1,
       explain:
-        '`~` is shorthand for your home folder. It is the part of the prompt that changes as you move around.',
+        '`~` is shorthand for your home directory. It is the part of the prompt that changes as you move around.',
     },
     {
       id: 'which-part-is-machine',
@@ -177,7 +181,7 @@ export default defineLesson({
   recap: {
     points: [
       'The **prompt** has four parts: user, machine, where you are, and your power level.',
-      '`~` means you are in your home folder.',
+      '`~` means you are in your home **directory** — the Linux word for a folder.',
       '`$` means a normal user. `#` means **root**, who can change anything.',
       '`whoami` prints your user name. `hostname` prints the machine name.',
       'Reading the prompt before you type is a habit worth building now.',

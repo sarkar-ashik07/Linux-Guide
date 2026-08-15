@@ -44,6 +44,7 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
     recordQuiz,
     recordObjective,
     recordStep,
+    outline,
     hydrated,
   } = useProgress();
 
@@ -104,6 +105,43 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
   );
 
   if (!lesson || !chapter || !step) return null;
+
+  /*
+   * The lock is enforced here too, not only in the lists.
+   *
+   * Lesson pages are statically prerendered, so every URL resolves whether or
+   * not the learner has earned it. Without this check, typing an address is a
+   * way around the whole progression — the lists would hide the link and the
+   * page would open anyway.
+   *
+   * Only after hydration: before storage is read every lesson but the first
+   * looks locked, and gating on that would flash a lock on a lesson the learner
+   * has already finished.
+   */
+  const node = outline
+    .flatMap((courseNode) => courseNode.chapters)
+    .flatMap((chapterNode) => chapterNode.lessons)
+    .find((candidate) => candidate.lesson.path === lessonPath);
+
+  if (hydrated && node?.status === 'locked') {
+    return (
+      <PageShell>
+        <p className="text-faint mb-2 font-mono text-[11px] uppercase tracking-[0.12em]">
+          {chapter.title} · Lesson {lesson.number}
+        </p>
+        <h1 className="mb-4 font-mono text-[27px] font-bold tracking-tight">{lesson.title}</h1>
+        <div className="border-line bg-surface rounded border p-5">
+          <p className="prose-lesson text-fg mb-4">🔒 {node.lockedReason}</p>
+          <Link
+            href={`/learning/${chapter.path}`}
+            className="text-accent font-mono text-xs hover:underline"
+          >
+            ← Back to {chapter.title}
+          </Link>
+        </div>
+      </PageShell>
+    );
+  }
 
   /*
    * Which lessons get a terminal.

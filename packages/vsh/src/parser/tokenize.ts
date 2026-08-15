@@ -35,8 +35,20 @@ export function tokenize(line: string): Token[] {
       if (char === quote) {
         quote = null;
       } else if (char === '\\' && quote === '"' && index + 1 < line.length) {
-        index += 1;
-        value += line[index]!;
+        /*
+         * Inside double quotes a backslash only escapes `$`, a backtick, `"`
+         * and itself. Before anything else it is an ordinary character, and
+         * eating it was wrong in a way that showed: `echo -e "a\tb"` printed
+         * `atb`, and `grep "\." file` searched for a plain `.` that matches
+         * everything. Both are lines a learner types in this course.
+         */
+        const next = line[index + 1]!;
+        if (next === '$' || next === '`' || next === '"' || next === '\\') {
+          index += 1;
+          value += next;
+        } else {
+          value += char;
+        }
       } else {
         value += char;
       }

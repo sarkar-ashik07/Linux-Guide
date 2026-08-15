@@ -58,7 +58,7 @@ describe('parseFlags', () => {
   });
 
   it('supports the numeric shorthand head -20', () => {
-    const { flags } = parseFlags(['-20']);
+    const { flags } = parseFlags(['-20'], ['n']);
     expect(flags.values.n).toBe('20');
   });
 
@@ -108,23 +108,23 @@ describe('parseLine', () => {
   });
 
   it('splits a pipeline into stages', () => {
-    const [pipeline] = parseLine('cat file | grep x | wc -l');
-    expect(pipeline?.stages).toHaveLength(3);
+    const [step] = parseLine('cat file | grep x | wc -l');
+    expect(step?.pipeline.stages).toHaveLength(3);
   });
 
   it('does not split on a pipe inside quotes', () => {
-    const [pipeline] = parseLine('grep "a|b" file');
-    expect(pipeline?.stages).toHaveLength(1);
+    const [step] = parseLine('grep "a|b" file');
+    expect(step?.pipeline.stages).toHaveLength(1);
   });
 
   it('extracts a spaced redirection', () => {
-    const [pipeline] = parseLine('echo hi > out.txt');
-    expect(pipeline?.stages[0]?.redirections).toEqual([{ operator: '>', target: 'out.txt' }]);
+    const [step] = parseLine('echo hi > out.txt');
+    expect(step?.pipeline.stages[0]?.redirections).toEqual([{ operator: '>', target: 'out.txt' }]);
   });
 
   it('extracts an unspaced redirection', () => {
-    const [pipeline] = parseLine('echo hi >>out.txt');
-    expect(pipeline?.stages[0]?.redirections).toEqual([{ operator: '>>', target: 'out.txt' }]);
+    const [step] = parseLine('echo hi >>out.txt');
+    expect(step?.pipeline.stages[0]?.redirections).toEqual([{ operator: '>>', target: 'out.txt' }]);
   });
 
   it('separates independent commands on a semicolon', () => {

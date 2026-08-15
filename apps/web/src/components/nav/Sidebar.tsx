@@ -1,8 +1,9 @@
 'use client';
 
-import type { ChapterNode, Status } from '@linuxguide/curriculum';
+import type { ChapterNode, MilestoneNode, Status } from '@linuxguide/curriculum';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Fragment } from 'react';
 import { useProgress } from '@/lib/progress/store';
 
 /**
@@ -82,12 +83,21 @@ export function SidebarContent({ onNavigate = NO_OP }: { onNavigate?: () => void
 
           <ul className="flex flex-col gap-0.5">
             {courseNode.chapters.map((chapterNode) => (
-              <ChapterRow
-                key={chapterNode.chapter.path}
-                node={chapterNode}
-                pathname={pathname}
-                onNavigate={onNavigate}
-              />
+              <Fragment key={chapterNode.chapter.path}>
+                <ChapterRow node={chapterNode} pathname={pathname} onNavigate={onNavigate} />
+                {/*
+                  A sibling of the chapters, not a child of one. It examines a
+                  run of them, and nesting it under the last chapter would say
+                  something untrue about what it covers.
+                */}
+                {chapterNode.milestone ? (
+                  <MilestoneRow
+                    node={chapterNode.milestone}
+                    pathname={pathname}
+                    onNavigate={onNavigate}
+                  />
+                ) : null}
+              </Fragment>
             ))}
           </ul>
         </div>
@@ -123,6 +133,44 @@ function NavLink({
           {icon}
         </span>
         {label}
+      </Link>
+    </li>
+  );
+}
+
+function MilestoneRow({
+  node,
+  pathname,
+  onNavigate,
+}: {
+  node: MilestoneNode;
+  pathname: string;
+  onNavigate: () => void;
+}) {
+  const href = `/learning/${node.milestone.path}`;
+  const locked = node.status === 'locked';
+
+  return (
+    <li>
+      <Link
+        href={href}
+        onClick={onNavigate}
+        title={node.lockedReason}
+        aria-current={pathname === href ? 'page' : undefined}
+        className={`flex items-baseline gap-2 rounded-sm px-2 py-1.5 font-mono text-[12.5px] font-bold ${
+          pathname === href ? 'bg-inset' : 'hover:bg-inset'
+        } ${locked ? 'text-faint' : 'text-muted hover:text-fg'}`}
+      >
+        <span aria-hidden className={`w-3.5 shrink-0 text-center ${STATUS_CLASS[node.status]}`}>
+          {STATUS_MARK[node.status]}
+        </span>
+        <span aria-hidden className="tabular-nums">
+          ★
+        </span>
+        <span className="min-w-0 flex-1 truncate">Milestone {node.milestone.number}</span>
+        <span className="sr-only">
+          {locked ? `Locked. ${node.lockedReason ?? ''}` : node.status}
+        </span>
       </Link>
     </li>
   );

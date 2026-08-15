@@ -66,6 +66,8 @@ export interface ShellSession {
   history: string[];
   /** Exit status of the previous pipeline, exposed to scripts as `$?`. */
   lastStatus: number;
+  /** Set by `set -e`: a script stops at its first failing line. */
+  exitOnError?: boolean;
   /**
    * True while a single command runs under `sudo`. Reset before every new
    * top-level line so elevation never leaks between commands.
@@ -93,6 +95,13 @@ export interface CommandContext {
   /** Raw argv (including flags), for the few commands that need it. */
   argv: string[];
   stdin: string;
+  /**
+   * False when stdout is piped onward or redirected into a file.
+   *
+   * Real tools change shape for this: `ls` prints columns to a screen and one
+   * name per line to anything else, which is why `ls | wc -l` counts files.
+   */
+  stdoutIsTerminal: boolean;
   session: ShellSession;
   fs: FileSystem;
   /** Runs a nested command line — used by `sudo` and by tests. */
@@ -104,6 +113,15 @@ export interface CommandResult {
   stderr: string;
   /** POSIX exit status. 0 is success. */
   code: number;
+  /**
+   * How long this command would block, in milliseconds.
+   *
+   * The engine stays synchronous — it reports the duration rather than waiting
+   * it out, and the terminal decides how to honour it. That keeps every command
+   * a pure function while still letting a learner watch something run and press
+   * `Ctrl-C` to stop it, which is otherwise impossible to practise.
+   */
+  blocksForMs?: number;
 }
 
 export interface CommandSpec {
@@ -116,6 +134,27 @@ export interface CommandSpec {
    * Declared up front so the parser never has to guess.
    */
   valueFlags?: readonly string[];
+  /**
+   * Every short flag this command implements.
+   *
+   * The default is the empty list, and that default is the whole point: a flag
+   * that is not named here is **refused**, not ignored. Before this existed the
+   * parser accepted anything and handed the command a flag it never read, so
+   * `ls -S` silently returned unsorted output and `grep -w` silently matched
+   * mid-word — confident, wrong answers that a learner had no way to detect.
+   *
+   * Failing closed converts an unbounded correctness problem into a bounded
+   * one: the only behaviour that has to be right is the behaviour listed here.
+   */
+  knownFlags?: readonly string[];
+  /** Long flags this command implements, without the leading `--`. */
+  knownLongFlags?: readonly string[];
+  /**
+   * Set when the command reads `ctx.argv` itself and the shell must not police
+   * it — `sudo ls -l` and `xargs grep -n` carry another command's flags, and
+   * `find` writes its tests as `-name`. Each one validates its own input.
+   */
+  ownArgv?: boolean;
   /** Commands that read stdin when given no file operand. */
   readsStdin?: boolean;
   run(ctx: CommandContext): CommandResult;
