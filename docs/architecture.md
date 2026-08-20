@@ -117,6 +117,95 @@ assert on exact strings, and a learner's sandbox looks identical on every machin
 
 ## Curriculum design
 
+### Four levels, and nothing else
+
+```
+Course → Chapter → Lesson → Step
+```
+
+A lesson runs as six steps — `learn`, `commands`, `drill`, `lab`, `quiz`, `recap` — one
+screen each, with the next step gated on the current one being genuinely finished. Steps a
+lesson does not have are skipped.
+
+Two gates cut across that tree. A **chapter test** ends a chapter. A **milestone exam** ends
+a run of chapters and gates the next one — it is what stops the course being a sequence of
+quizzes each taken while its own chapter was still fresh. Both are `{ items, lab }` and both
+render through one `ExamRunner`; the milestone hangs off the chapter it follows, and the
+chapters it covers are derived from position like everything else.
+
+The full model, the progression rules and the CI gates are documented in
+[packages/curriculum/README.md](../packages/curriculum/README.md). How to write for it is in
+[authoring-chapters.md](authoring-chapters.md).
+
+### A lab is a sandbox, not necessarily a shell
+
+The first course teaches Linux, so its labs run against `vsh` and every objective was typed
+`({ shell }) => …`. The second course teaches SQL, and it has no shell at all — the plan is
+in [curriculum/sql-from-zero.md](curriculum/sql-from-zero.md).
+
+`Objective`, `Lab` and the input types above them are therefore **generic over the lab
+context, with the shell context as the default**:
+
+```ts
+interface Objective<C = ObjectiveContext> {
+  check: (context: C) => boolean;
+}
+```
+
+The default is what makes the change free: `Lab` still means `Lab<ObjectiveContext>`, so
+nine authored chapters compile with nothing edited. A discriminated union was the obvious
+alternative and was rejected for exactly that reason — it would have broken every existing
+check signature to express something none of them care about.
+
+The SQL context is declared **in `curriculum`**, not imported from the engine:
+
+```ts
+interface QueryEngine {
+  exec: (sql: string) => QueryResult;
+}
+interface SqlObjectiveContext {
+  statement: string;
+  result: QueryResult;
+  db: QueryEngine;
+}
+```
+
+This is the same decision as `ProgressLookup` being an interface rather than a state object.
+The curriculum states the little it needs, the engine satisfies it structurally, and the
+dependency arrow that would otherwise point sideways never gets drawn: `curriculum` does not
+depend on the SQL engine, the two build in either order, and a curriculum test can pass a
+fake database. `check` stays synchronous — loading a wasm engine is asynchronous, and that
+happens once at bootstrap rather than inside an objective.
+
+`src/sql-checks.ts` mirrors `src/checks.ts` and obeys the same rule. A shell objective asks
+whether the file really is executable; a SQL objective asks whether the result holds those
+rows, whatever order the columns came in, or whether the table really changed. Matching a
+query string would teach copying.
+
+### Tracks
+
+`resolveCourses` used to derive `requires` from `inputs[index - 1]` — the previous course,
+always. SQL does not build on Linux, so that rule would have made the first course a toll
+gate on the second.
+
+A course may now declare a `track`, and `requires` derives from the previous course **in the
+same track**. A course with no track joins the default line and behaves byte-for-byte as
+before. The programme stays linear; it is linear per track, which preserves the whole reason
+the rule exists — no cycles, no unreachable branches, and never four possible next things.
+
+`buildOutline` resolves `requires` by slug rather than by array position, so tracks may be
+interleaved, and `findNextUp` skips a locked course rather than stopping at it.
+
+### Authored versus resolved
+
+Content files declare only what a human decides. Everything positional — lesson number,
+content path, parent slugs, the previous-course prerequisite — is derived in `resolve.ts`.
+Nothing derivable is authored, so nothing derivable can fall out of sync. Inserting a lesson
+mid-chapter renumbers the rest for free.
+
+Identity is the slash-joined `ContentPath`, which serves as the URL _and_ the progress key,
+so one thing has exactly one name across the system.
+
 ### Content is TypeScript, not MDX
 
 The obvious choice would be MDX. It was rejected because lesson objectives need **real
@@ -125,28 +214,42 @@ predicates**:
 ```ts
 {
   text: 'Make deploy.sh executable by its owner',
-  check: (shell) => isExecutable(shell.fs.statFile('/home/ash/lab/deploy.sh')),
+  check: ({ shell }) => isExecutableAt(shell, '/home/ash/lab/deploy.sh'),
 }
 ```
 
 That cannot be expressed in markdown, and splitting a lesson across an `.mdx` file and a
-`.ts` file to keep prose in markdown buys formatting convenience at the cost of every
-lesson living in two places.
+`.ts` file buys formatting convenience at the cost of every lesson living in two places.
 
-The second reason is internationalisation. Prose authored as typed blocks is extractable
-for translation; prose embedded in JSX is not. For a product intended to launch globally,
-that decision is cheap now and very expensive later.
+The second reason is internationalisation. Prose authored as typed blocks is extractable for
+translation; prose embedded in JSX is not. For a product intended to launch globally, that
+decision is cheap now and very expensive later.
+
+### Progression is pure, and lives in the curriculum
+
+`navigation.ts` computes what is open, what is locked and what to do next, as pure functions
+over a `ProgressLookup` interface. The web app supplies the lookup; the rules are tested
+without a browser, a store or a rendered component. A learner permanently stuck behind a
+lesson that never unlocks is a silent, unreportable failure — so the rules are tested against
+a synthetic two-course programme covering states the real content does not have yet.
+
+### The terminal is docked, not embedded
+
+One shell instance per lesson, rendered beside the content rather than inside a step: a
+right-hand rail from `xl` up, a bottom sheet below it, positioned entirely by CSS. Two
+`<Terminal>` elements would mean two independent filesystems, so a file created in one
+layout would not exist in the other.
+
+It is live from step one, and objectives are checked on every command whatever step is on
+screen. Someone who reads about `pwd` and immediately tries it should get the credit.
 
 ### Every lesson is validated in CI
 
-The curriculum test suite asserts, for every lesson:
-
-- The shape matches the Zod schema.
-- Every drill's own model answer satisfies its own acceptance patterns. _A drill whose
-  stated answer would be marked wrong is a production bug._
-- Every terminal objective is reachable — running the lesson's own solution script against
-  a fresh sandbox satisfies all of them.
-- Prerequisite IDs resolve to lessons that exist and come earlier in the graph.
+Beyond schema shape: every drill's model answer must satisfy its own patterns, every lab
+must be completable by its own solution, no objective may be pre-satisfied, no exam item may
+be copied from a lesson or an earlier test, every command must be introduced before it is
+required, correct answers may not cluster in one position, and no sentence may exceed 25
+words. The full list is in the curriculum README.
 
 ## Progress and persistence
 
@@ -175,7 +278,7 @@ testable without faking timers in a component.
 | Emulator   | Vitest     | Command semantics, permissions, parsing, pipelines. The bulk of the suite. |
 | Curriculum | Vitest     | Schema validity, self-consistency, reachability.                           |
 | App logic  | Vitest     | Progress store, spaced repetition, ANSI rendering.                         |
-| Journeys   | Playwright | Complete a lesson end to end; progress survives reload.                    |
+| Journeys   | Playwright | Step gating, the docked terminal, both exams, progress across reloads.     |
 
 Coverage thresholds are enforced on `vsh` only. Elsewhere they measure the wrong thing.
 
@@ -185,6 +288,6 @@ Coverage thresholds are enforced on `vsh` only. Elsewhere they measure the wrong
   there are users to sync is speculative work.
 - **Analytics.** Will be needed to find where learners stall. Not before there are learners.
 - **Payments.** No pricing model has been chosen, so no code assumes one.
-- **A real container-backed terminal.** The emulator covers phases 0–5 of the syllabus.
-  Phases 6+ (networking, systemd, storage) genuinely need a real kernel, and that is a
-  separate infrastructure product — not something to half-build now.
+- **A real container-backed terminal.** The emulator covers Course 1 and most of Course 2.
+  Networking, systemd and real storage genuinely need a kernel, and that is a separate
+  infrastructure product — not something to half-build now.
