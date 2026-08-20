@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "fixture": "node --experimental-strip-types scripts/generate-fixture.ts",
+    "query": "node --experimental-strip-types scripts/query.ts",
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {

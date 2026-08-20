@@ -3,7 +3,13 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": "dist",
-    "types": ["vitest/globals"]
+    "types": ["vitest/globals"],
+
+    // scripts/ imports the fixture by its real path, because a plain `node`
+    // run resolves nothing else. Emitting is off here; tsconfig.build.json
+    // turns this back off, since that config does emit.
+    "allowImportingTsExtensions": true,
+    "noEmit": true
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"]
 }
