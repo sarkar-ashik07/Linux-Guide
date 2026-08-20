@@ -8,19 +8,24 @@
     "incremental": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "plugins": [{ "name": "next" }],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "paths": {
       "@/*": ["./src/*"]
     }
   },
   "include": [
+    "*.mjs",
+    "*.ts",
+    ".next/types/**/*.ts",
     "next-env.d.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    ".next/types/**/*.ts",
     "tests/**/*.ts",
-    "*.ts",
-    "*.mjs"
+    ".next-e2e/types/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }
