@@ -17,7 +17,8 @@ there applies here unchanged, because the lesson shape is identical.
 | The web console           | **Built.** `SqlConsole`, verified in browser. |
 | Chapter 1                 | **Built.** The reference chapter.             |
 | Chapter 2                 | **Built.**                                    |
-| Chapters 3–10             | Outlined below.                               |
+| Chapter 3 + Milestone 1   | **Built.**                                    |
+| Chapters 4–10             | Outlined below.                               |
 
 Every feature this plan assumes was verified against the shipped engine, not assumed:
 recursive CTEs (Chapter 6), the full window-function set (Chapter 7), `RIGHT`/`FULL OUTER
@@ -253,9 +254,29 @@ most often carry a wrong model for years. It goes here, not later, because Chapt
 | 5   | The order it really runs in | `FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY` |
 
 Lesson 5 is the mental-model lesson and the chapter is built to arrive at it. Every error in
-lessons 3 and 4 — an alias that will not work in `WHERE`, an aggregate that will not work
-either — is the same fact seen from a different side. Teaching the order first would make it
-a rule to memorise; teaching it last makes it an explanation.
+lessons 3 and 4 is the same fact seen from a different side. Teaching the order first would
+make it a rule to memorise; teaching it last makes it an explanation.
+
+**Two things this plan had wrong, both found by running them.**
+
+- **An alias _does_ work in `WHERE` here.** `SELECT company AS name FROM customers WHERE name
+= 'Redwood Biotech'` returns a row; SQLite resolves the alias back to its column.
+  PostgreSQL and MySQL refuse it. This plan listed it as one of the two errors lesson 5
+  explains, which would have had the learner watch a promised failure succeed. It is now a
+  portability note, and the refusal lesson 5 is built on is the aggregate one —
+  `misuse of aggregate: count()` — which is real. An alias _for an aggregate_ is still
+  refused in `WHERE`, because resolving a name does not move the counting earlier.
+- **`GROUP BY country` returns 23 rows for 16 countries.** The fixture holds trailing spaces,
+  so Germany is three groups of 50, 1 and 2 while `WHERE country = 'Germany'` finds 50. That
+  is now taught in lesson 3 rather than left for a lab to spring, because a learner meeting
+  it alone concludes the database is broken. `TRIM` is Chapter 5; spotting the problem needs
+  only a group count that does not match the number of countries you can name.
+
+**Milestone 1 sits on this chapter.** Fifteen items, none recycled, every one needing at
+least two of Chapters 1–3. Its lab runs on `ticket_messages` — the only table no lab in the
+covered chapters ever queried, which is the database equivalent of a shell milestone opening
+in an unfamiliar directory. `sqlLabSchema` rejects `cwd`, so that rule is enforced in
+`sql-content.test.ts` instead.
 
 ### Chapter 4 — Joining tables
 

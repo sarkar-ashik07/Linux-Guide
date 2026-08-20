@@ -19,6 +19,7 @@
 import { defineSqlCourse } from '../../authoring';
 import askingAQuestion from './chapter-01-asking-a-question';
 import askingForLess from './chapter-02-asking-for-less';
+import answeringWithANumber from './chapter-03-answering-with-a-number';
 
 export default defineSqlCourse({
   slug: 'sql-from-zero',
@@ -29,5 +30,5 @@ export default defineSqlCourse({
   environment: 'sql',
   description:
     'This course is for people who have never written a query. You will learn how a database is arranged, how to ask it for exactly the rows you want, and how to turn a vague question into an answer you can stand behind. Nothing is assumed. It runs on SQLite, and the lessons say where SQLite differs from PostgreSQL and MySQL, so what you learn travels.',
-  chapters: [askingAQuestion, askingForLess],
+  chapters: [askingAQuestion, askingForLess, answeringWithANumber],
 });

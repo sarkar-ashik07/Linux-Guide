@@ -188,7 +188,47 @@ describe('sql exam labs', () => {
       stuckAt ? `stuck on goal ${(index + 1).toString()}: ${stuckAt.text}` : 'all goals reached',
     ).toBe('all goals reached');
   });
+
+  /*
+   * The database equivalent of a shell milestone starting in an unfamiliar
+   * directory.
+   *
+   * `sqlLabSchema` rejects `cwd` outright, because a database has no working
+   * directory and a lab that carried one would be stating something untrue. The
+   * rule behind that field still applies: a milestone should feel like arriving
+   * somewhere new, not like a longer chapter test. Here that means at least one
+   * table no lab in any covered chapter ever queried.
+   *
+   * Without this, a SQL milestone would be the one exam in the course with no
+   * gate on where it starts.
+   */
+  it.each(ALL_MILESTONES.filter((milestone) => inSqlCourse(milestone.path)))(
+    '$path queries a table the covered chapters never used',
+    (milestone) => {
+      const covered = ALL_CHAPTERS.filter((chapter) => milestone.covers.includes(chapter.path));
+      const seen = new Set(
+        covered.flatMap((chapter) => [
+          ...chapter.lessons.flatMap((lesson) => tablesIn(lesson.lab?.solution ?? [])),
+          ...tablesIn(chapter.test.lab.solution),
+        ]),
+      );
+
+      const fresh = tablesIn(milestone.lab.solution).filter((table) => !seen.has(table));
+      expect(fresh.join(', '), 'every table here was already used in a covered chapter').not.toBe(
+        '',
+      );
+    },
+  );
 });
+
+/** The tables a set of statements reads from, lowercased. */
+function tablesIn(statements: readonly string[]): string[] {
+  return statements.flatMap((statement) =>
+    [...statement.matchAll(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/gi)].map((match) =>
+      (match[1] ?? '').toLowerCase(),
+    ),
+  );
+}
 
 describe('sql model answers', () => {
   it('has queries to check', () => {

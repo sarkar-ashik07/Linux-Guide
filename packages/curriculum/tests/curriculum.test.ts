@@ -331,9 +331,12 @@ const labs: { path: string; lab: Lab }[] = [
  * `createLabShell()` returns "command not found" for every line. The database
  * equivalents live in `sql-content.test.ts` and are held to the same standard.
  */
-const shellLabs = labs.filter(
-  ({ path }) => getCourse(path.split('/')[0] ?? '')?.environment !== 'sql',
-);
+/** Whether a content path belongs to a course that docks a database. */
+function isSqlPath(path: string): boolean {
+  return getCourse(path.split('/')[0] ?? '')?.environment === 'sql';
+}
+
+const shellLabs = labs.filter(({ path }) => !isSqlPath(path));
 
 /**
  * Runs one line of a lab solution the way the terminal would.
@@ -661,12 +664,22 @@ describe('milestone exams', () => {
     expect(offenders.join('\n'), 'sentences over the word limit').toBe('');
   });
 
-  it.each(ALL_MILESTONES)('$path starts its terminal stage somewhere unfamiliar', (milestone) => {
-    // A milestone lab that opens at home is a chapter-test lab with more goals.
-    // The exam is meant to feel like arriving on a machine you do not know.
-    expect(milestone.lab.cwd, 'a milestone lab should set its own starting point').toBeDefined();
-    expect(milestone.lab.cwd).not.toBe('/home/ash');
-  });
+  /*
+   * Shell milestones only. `cwd` is the one field of a shell lab that means
+   * nothing to a database, which `sqlLabSchema` rejects outright — so the same
+   * rule has to be stated in the other currency there. The SQL equivalent of
+   * arriving somewhere unfamiliar is a table no lab in the covered chapters
+   * ever queried, and `sql-content.test.ts` enforces that.
+   */
+  it.each(ALL_MILESTONES.filter((milestone) => !isSqlPath(milestone.path)))(
+    '$path starts its terminal stage somewhere unfamiliar',
+    (milestone) => {
+      // A milestone lab that opens at home is a chapter-test lab with more goals.
+      // The exam is meant to feel like arriving on a machine you do not know.
+      expect(milestone.lab.cwd, 'a milestone lab should set its own starting point').toBeDefined();
+      expect(milestone.lab.cwd).not.toBe('/home/ash');
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -678,7 +691,7 @@ describe('milestone exams', () => {
 const examLabs: { path: string; lab: Lab }[] = [
   ...ALL_CHAPTERS.map((chapter) => ({ path: chapter.test.path, lab: chapter.test.lab })),
   ...ALL_MILESTONES.map((milestone) => ({ path: milestone.path, lab: milestone.lab })),
-].filter(({ path }) => getCourse(path.split('/')[0] ?? '')?.environment !== 'sql');
+].filter(({ path }) => !isSqlPath(path));
 
 describe('exam labs', () => {
   /*
