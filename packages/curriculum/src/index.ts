@@ -21,25 +21,53 @@ export type {
   Drill,
   Lab,
   Lesson,
+  LessonEnvironment,
   LessonInput,
   LessonSeo,
   LessonStep,
+  Milestone,
+  MilestoneInput,
   Objective,
   ObjectiveContext,
   ProseBlock,
+  QueryEngine,
+  QueryResult,
   QuizQuestion,
   Recap,
   RichText,
+  SqlObjectiveContext,
   TestItem,
+  TrackId,
 } from './types';
 
-export { LESSON_STEPS, LESSON_STEP_HINTS, LESSON_STEP_LABELS } from './types';
+export {
+  LESSON_STEPS,
+  LESSON_STEP_HINTS,
+  LESSON_STEP_LABELS,
+  stepHintsFor,
+  stepLabelsFor,
+} from './types';
 
-export { defineChapter, defineCourse, defineLesson } from './authoring';
+export {
+  defineChapter,
+  defineCourse,
+  defineLesson,
+  defineSqlChapter,
+  defineSqlCourse,
+  defineSqlLesson,
+} from './authoring';
+
+export type {
+  SqlChapterInput,
+  SqlChapterTestInput,
+  SqlCourseInput,
+  SqlLessonInput,
+} from './authoring';
 
 export {
   ALL_CHAPTERS,
   ALL_LESSONS,
+  ALL_MILESTONES,
   ALL_TESTS,
   COURSES,
   getChapter,
@@ -49,12 +77,15 @@ export {
   getCourseOf,
   getLesson,
   getLessonByPath,
+  getMilestone,
+  getMilestoneByPath,
 } from './registry';
 
 export type {
   ChapterNode,
   CourseNode,
   LessonNode,
+  MilestoneNode,
   NextUp,
   ProgressLookup,
   Status,
@@ -66,8 +97,10 @@ export {
   buildCourseNode,
   buildOutline,
   findNextUp,
+  isChapterCleared,
   isChapterComplete,
   isCourseComplete,
+  isMilestonePassed,
   nextChapterIn,
   nextLessonIn,
   previousLessonIn,
@@ -80,13 +113,23 @@ export {
   chapterTestSchema,
   courseSchema,
   drillSchema,
+  labSchema,
   lessonSchema,
   longSentences,
+  milestoneSchema,
   proseBlockSchema,
   quizQuestionSchema,
+  sqlChapterSchema,
+  sqlChapterTestSchema,
+  sqlCourseSchema,
+  sqlLabSchema,
+  sqlLessonSchema,
+  sqlMilestoneSchema,
 } from './schema';
 
 export * as checks from './checks';
+export * as sqlChecks from './sql-checks';
+export type { QueryRow } from './sql-checks';
 
 /**
  * The steps a given lesson actually has.
@@ -133,3 +176,60 @@ export function drillAccepts(drill: { accept: string[] }, input: string): boolea
   if (normalized === '') return false;
   return drill.accept.some((pattern) => new RegExp(pattern).test(normalized));
 }
+
+/* ------------------------------------------------------------------------- *
+ * Python
+ * ------------------------------------------------------------------------- */
+
+export type {
+  CheckpointBlock,
+  DrillBlock,
+  ExampleBlock,
+  FixBlock,
+  LabBlock,
+  LessonWeight,
+  PredictBlock,
+  PyErrorInfo,
+  PyObject,
+  PyOpaque,
+  PyValue,
+  PythonBlock,
+  PythonBlockKind,
+  PythonChapterInput,
+  PythonChapterTestInput,
+  PythonFileView,
+  PythonLesson,
+  PythonLessonInput,
+  PythonObjectiveContext,
+  QuizBlock,
+  ReadBlock,
+  ReferenceBlock,
+  RecapBlock,
+  TraceBlock,
+  TraceStep,
+} from './python-types';
+
+export { LESSON_WEIGHTS, WEIGHT_MINUTES } from './python-types';
+
+export {
+  PYTHON_CHAPTERS,
+  PYTHON_LESSONS,
+  getPythonChapter,
+  getPythonLesson,
+} from './courses/python-from-zero';
+
+export {
+  PYTHON_COURSE_SLUG,
+  buildPythonOutline,
+  nextPythonThing,
+  pythonLessonNode,
+  pythonLessonPath,
+  pythonTestPath,
+} from './python-navigation';
+export type {
+  PythonChapterNode,
+  PythonLessonNode,
+  PythonProgressLookup,
+  PythonStatus,
+  PythonTestNode,
+} from './python-navigation';

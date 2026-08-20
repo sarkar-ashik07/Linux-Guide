@@ -9,7 +9,7 @@
  * written without defensive try/catch at every call site.
  */
 
-import { isDirectory, isExecutable, type Shell } from '@linuxguide/vsh';
+import { isDirectory, isExecutable, listCommands, type Shell } from '@linuxguide/vsh';
 
 export function pathExists(shell: Shell, path: string): boolean {
   try {
@@ -84,4 +84,40 @@ export function errorContains(errorOutput: string, needle: string): boolean {
 /** Matches the command the learner ran, for the rare goal that is about form. */
 export function commandMatches(line: string, pattern: RegExp): boolean {
   return pattern.test(line.trim().replace(/\s+/g, ' '));
+}
+
+/**
+ * The line a terminal reports when `Ctrl-C` stops a running command.
+ *
+ * Not a command, and no command may be named this, so nothing else can match
+ * it. A lab solution may contain `^C` for the same reason: the gate presents it
+ * to the objectives without trying to execute it.
+ */
+export const INTERRUPT_LINE = '^C';
+
+/**
+ * Whether the learner pressed `Ctrl-C` to stop something.
+ *
+ * Chapter 1 calls this the most important key on the keyboard, so it has to be
+ * possible to check that they actually pressed it rather than only read about
+ * it. The terminal reports the interrupt through the same channel as a command.
+ */
+export function wasInterrupted(line: string): boolean {
+  return line.trim() === INTERRUPT_LINE;
+}
+
+/**
+ * Whether this session's history holds a name that is not a command.
+ *
+ * For the objective that asks a learner to find their own mistake. The mistake
+ * is whatever they happened to type, so this looks for *any* unrecognised name
+ * rather than one particular typo the author guessed in advance — which is the
+ * difference between a goal a learner can reach and one only the solution can.
+ */
+export function historyHasUnknownCommand(shell: Shell): boolean {
+  const known = new Set([...listCommands(), ...Object.keys(shell.session.aliases)]);
+  return shell.session.history.some((entry) => {
+    const name = entry.trim().split(/\s+/)[0];
+    return name !== undefined && name.length > 0 && !known.has(name);
+  });
 }

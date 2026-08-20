@@ -72,6 +72,32 @@ export const LESSON_STEP_HINTS: Record<LessonStep, string> = {
   recap: 'What you learned, and what to do next.',
 };
 
+/**
+ * The words above are the shell's. A database has none of them.
+ *
+ * Only the steps whose wording is actually about a terminal are overridden, so
+ * a course in a new medium says what it means without restating the four steps
+ * that were never medium-specific in the first place.
+ */
+const SQL_STEP_LABELS: Partial<Record<LessonStep, string>> = {
+  commands: 'Syntax',
+};
+
+const SQL_STEP_HINTS: Partial<Record<LessonStep, string>> = {
+  commands: 'The SQL you just met.',
+  drill: 'Write each query yourself.',
+  lab: 'Use a real database. Nothing here can break.',
+};
+
+/** What each step is called, in the medium this course is taught in. */
+export function stepLabelsFor(environment: LessonEnvironment): Record<LessonStep, string> {
+  return environment === 'sql' ? { ...LESSON_STEP_LABELS, ...SQL_STEP_LABELS } : LESSON_STEP_LABELS;
+}
+
+export function stepHintsFor(environment: LessonEnvironment): Record<LessonStep, string> {
+  return environment === 'sql' ? { ...LESSON_STEP_HINTS, ...SQL_STEP_HINTS } : LESSON_STEP_HINTS;
+}
+
 // ---------------------------------------------------------------------------
 // Prose
 // ---------------------------------------------------------------------------
@@ -133,36 +159,97 @@ export interface ObjectiveContext {
   errorOutput: string;
 }
 
+// ---------------------------------------------------------------------------
+// The SQL lab context
+// ---------------------------------------------------------------------------
+
+/*
+ * A second course is coming that has no shell, so a lab can no longer assume
+ * one. The three interfaces below describe the little a SQL objective needs
+ * from a database, and they are declared **here** rather than imported from the
+ * engine package on purpose.
+ *
+ * It is the same argument as `ProgressLookup` in `navigation.ts` being an
+ * interface rather than a concrete state object: the curriculum states what it
+ * needs, the engine satisfies it structurally, and neither package has to know
+ * the other exists. `curriculum` therefore never imports the SQL engine, the
+ * two build in either order, and a test can pass a fake.
+ */
+
+export interface QueryResult {
+  columns: string[];
+  rows: unknown[][];
+  /** Rows changed by INSERT, UPDATE or DELETE. */
+  changes: number;
+  /** The database's own message, verbatim, or null when the query succeeded. */
+  error: string | null;
+}
+
+/** The little a SQL objective needs from a database. The engine satisfies this. */
+export interface QueryEngine {
+  exec: (sql: string) => QueryResult;
+}
+
+export interface SqlObjectiveContext {
+  /** The statement just submitted, trimmed. */
+  statement: string;
+  /** Its result. */
+  result: QueryResult;
+  /** The live database, so a check can inspect real state. */
+  db: QueryEngine;
+}
+
+// ---------------------------------------------------------------------------
+// Labs
+// ---------------------------------------------------------------------------
+
+/*
+ * Everything from here down is generic over the lab context, and the default
+ * is what makes that free: `Lab` still means `Lab<ObjectiveContext>`, so every
+ * shell lesson ever written compiles untouched.
+ *
+ * A discriminated union was considered and rejected. It would have broken the
+ * `({ shell }) => …` signature in nine authored chapters for no gain, and the
+ * two contexts have nothing in common to discriminate on.
+ */
+
 /**
  * One goal inside a lab.
  *
  * Checks should assert on **state** wherever possible — that the file really is
- * executable — rather than on the text the learner typed. Matching commands
- * teaches copying; matching outcomes teaches Linux.
+ * executable, that the row really was deleted — rather than on the text the
+ * learner typed. Matching commands teaches copying; matching outcomes teaches
+ * the subject.
  */
-export interface Objective {
+export interface Objective<C = ObjectiveContext> {
   id: string;
   text: RichText;
-  check: (context: ObjectiveContext) => boolean;
+  check: (context: C) => boolean;
 }
 
 /** The sandbox half of a lesson: a real prompt with goals to reach. */
-export interface Lab {
+export interface Lab<C = ObjectiveContext> {
   brief: RichText;
-  /** Starting directory, if the task should not begin at home. */
-  cwd?: string;
-  objectives: Objective[];
   /**
-   * Commands that satisfy every objective, run in order. Used by CI to prove
-   * the lab is completable, and never shown to the learner.
+   * Starting directory, if the task should not begin at home.
+   *
+   * Shell labs only. A SQL lab has no working directory, and its schema
+   * rejects the field rather than letting it sit there meaning nothing.
+   */
+  cwd?: string;
+  objectives: Objective<C>[];
+  /**
+   * Input that satisfies every objective, run in order — command lines for a
+   * shell lab, statements for a SQL one. Used by CI to prove the lab is
+   * completable, and never shown to the learner.
    */
   solution: string[];
   /**
-   * Set when the solution deliberately contains a failing command.
+   * Set when the solution deliberately contains a failing line.
    *
-   * CI otherwise requires every solution command to succeed, because a
-   * solution that errors would teach the wrong thing. A lesson *about* error
-   * messages is the one legitimate exception, and it has to say so out loud.
+   * CI otherwise requires every solution line to succeed, because a solution
+   * that errors would teach the wrong thing. A lesson *about* error messages is
+   * the one legitimate exception, and it has to say so out loud.
    */
   solutionMayFail?: boolean;
 }
@@ -208,8 +295,48 @@ export type TestItem = ({ kind: 'quiz' } & QuizQuestion) | ({ kind: 'command' } 
  * There is no pass mark field. Every answer must be right — see
  * {@link ChapterTestResult}.
  */
-export interface ChapterTestInput {
+export interface ChapterTestInput<C = ObjectiveContext> {
   items: TestItem[];
+  /**
+   * A closed-book lab the learner must complete to pass.
+   *
+   * Required, because a test made only of questions measures recall and this
+   * course claims to teach capability. Without it a learner can pass every
+   * chapter having never successfully run a command.
+   *
+   * Unlike a lesson lab there is no brief telling them how — the goals are
+   * stated and the doing is theirs.
+   */
+  lab: Lab<C>;
+}
+
+// ---------------------------------------------------------------------------
+// Milestone exam
+// ---------------------------------------------------------------------------
+
+/**
+ * The gate at the end of a run of chapters.
+ *
+ * A chapter test asks "did this chapter land?". A milestone asks the question
+ * that actually matters: **is any of it still there a few hours later, and can
+ * you use two chapters at once?** Passing three chapter tests one after another
+ * proves only that each was fresh when it was taken.
+ *
+ * So every item here should need more than one chapter to answer. An item that
+ * a single chapter could have asked belongs in that chapter's test instead.
+ *
+ * Attached to the chapter it follows, and it covers every chapter since the
+ * previous milestone — which is derived from position, never authored. The bar
+ * is the same as a chapter test: everything right, unlimited retakes.
+ */
+export interface MilestoneInput<C = ObjectiveContext> {
+  /** Shown as the page title. Plain words, not "Assessment 1". */
+  title: string;
+  /** One plain paragraph: what it covers, and why it exists. */
+  intro: RichText;
+  items: TestItem[];
+  /** Required, and for the same reason a chapter test's is. */
+  lab: Lab<C>;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +356,7 @@ export interface LessonSeo {
  * Note what is absent: no id, no number, no chapter reference, no prerequisite
  * list. All four are derived from where the file sits in its chapter's array.
  */
-export interface LessonInput {
+export interface LessonInput<C = ObjectiveContext> {
   /** URL segment, unique within its chapter. Permanent once published. */
   slug: string;
   title: string;
@@ -245,7 +372,7 @@ export interface LessonInput {
   /** Step 3. Typed drills, shown one at a time. */
   drills: Drill[];
   /** Step 4. Optional — not every lesson needs a sandbox. */
-  lab?: Lab;
+  lab?: Lab<C>;
   /** Step 5. */
   quiz: QuizQuestion[];
   /** Step 6. */
@@ -255,28 +382,76 @@ export interface LessonInput {
 }
 
 /** A chapter as written in its folder's index file. */
-export interface ChapterInput {
+export interface ChapterInput<C = ObjectiveContext> {
   slug: string;
   title: string;
   /** "By the end of this chapter you will be able to…" — one plain sentence. */
   goal: RichText;
   /** A short plain paragraph shown on the chapter page. */
   intro: RichText;
-  lessons: LessonInput[];
-  test: ChapterTestInput;
+  lessons: LessonInput<C>[];
+  test: ChapterTestInput<C>;
+  /**
+   * A cumulative exam sitting after this chapter's test.
+   *
+   * Optional and rare — most chapters do not end a run. The chapter after one
+   * stays locked until it is passed, so adding a milestone is a decision about
+   * the shape of the programme, not about this chapter.
+   */
+  milestone?: MilestoneInput<C>;
 }
 
 export type CourseLevel = 'beginner' | 'intermediate' | 'advanced';
 
+/**
+ * The sequence a course belongs to.
+ *
+ * Kebab-case, and shared by every course that builds on the one before it.
+ * See {@link CourseInput.track}.
+ */
+export type TrackId = string;
+
+/**
+ * What a course's practice runs against.
+ *
+ * A course teaches in one medium, and the medium decides which console the
+ * lesson runner docks beside the page and what the steps are called. Authored
+ * on the course rather than derived, because nothing at run time can tell:
+ * a lab's context is a *type*, and types are erased before the app starts.
+ *
+ * Adding a medium is a new engine and a new console, never a new branch inside
+ * an existing one — the two sides share the scoring and the locking, and
+ * nothing else.
+ */
+export type LessonEnvironment = 'shell' | 'sql';
+
 /** A course as written in its folder's course file. */
-export interface CourseInput {
+export interface CourseInput<C = ObjectiveContext> {
   slug: string;
   title: string;
   /** One plain sentence: who this is for and where it takes them. */
   subtitle: RichText;
   level: CourseLevel;
   description: RichText;
-  chapters: ChapterInput[];
+  /**
+   * The medium this course is practised in. Defaults to `shell`.
+   *
+   * Every course written before this existed is a shell course, so the default
+   * keeps them all correct without a line being edited.
+   */
+  environment?: LessonEnvironment;
+  /**
+   * The sequence this course sits in. Omit and it joins the default line.
+   *
+   * A course requires the previous course **in its own track** — so a second
+   * subject can start from zero instead of waiting behind an unrelated one.
+   * The programme is still linear, it is just linear per track: no cycles, no
+   * unreachable branches, and never four possible next things inside a track.
+   *
+   * Courses without a track behave exactly as they did before tracks existed.
+   */
+  track?: TrackId;
+  chapters: ChapterInput<C>[];
 }
 
 // ---------------------------------------------------------------------------
@@ -293,7 +468,7 @@ export interface CourseInput {
  */
 export type ContentPath = string;
 
-export interface Lesson extends LessonInput {
+export interface Lesson<C = ObjectiveContext> extends LessonInput<C> {
   path: ContentPath;
   /** 1-based position within its chapter. Derived, never authored. */
   number: number;
@@ -303,31 +478,64 @@ export interface Lesson extends LessonInput {
   seo: LessonSeo;
 }
 
-export interface ChapterTest extends ChapterTestInput {
+export interface ChapterTest<C = ObjectiveContext> extends ChapterTestInput<C> {
   path: ContentPath;
   courseSlug: string;
   chapterSlug: string;
 }
 
-export interface Chapter extends Omit<ChapterInput, 'lessons' | 'test'> {
+export interface Milestone<C = ObjectiveContext> extends MilestoneInput<C> {
+  path: ContentPath;
+  courseSlug: string;
+  chapterSlug: string;
+  /** 1-based position among this course's milestones. Derived. */
+  number: number;
+  /**
+   * The chapters this exam draws on: everything since the previous milestone,
+   * up to and including its own chapter. Derived from position, so inserting a
+   * chapter widens the exam's coverage without anything being edited.
+   *
+   * Held as paths rather than chapters, so the object graph stays acyclic —
+   * a chapter owns its milestone, and the milestone would otherwise own it back.
+   */
+  covers: ContentPath[];
+}
+
+export interface Chapter<C = ObjectiveContext> extends Omit<
+  ChapterInput<C>,
+  'lessons' | 'test' | 'milestone'
+> {
   path: ContentPath;
   /** 1-based position within its course. */
   number: number;
   courseSlug: string;
-  lessons: Lesson[];
-  test: ChapterTest;
+  lessons: Lesson<C>[];
+  test: ChapterTest<C>;
+  milestone?: Milestone<C>;
   /** Sum of its lessons' minutes, plus an allowance for the test. */
   minutes: number;
 }
 
-export interface Course extends Omit<CourseInput, 'chapters'> {
+export interface Course<C = ObjectiveContext> extends Omit<
+  CourseInput<C>,
+  'chapters' | 'environment'
+> {
   path: ContentPath;
-  /** 1-based position in the programme. */
-  number: number;
-  chapters: Chapter[];
+  /** Always present after resolution: `shell` when the author left it out. */
+  environment: LessonEnvironment;
   /**
-   * The course that must be finished first — the previous one, always.
-   * Derived from order so the programme cannot grow a tangled dependency graph.
+   * 1-based position **within its track**.
+   *
+   * With one track — which is every course written so far — this is position in
+   * the programme, unchanged. With two, each track counts from one, because a
+   * course that requires nothing should not be labelled "Course 2".
+   */
+  number: number;
+  chapters: Chapter<C>[];
+  /**
+   * The course that must be finished first — the previous one in the same
+   * track, always. Derived from order so the programme cannot grow a tangled
+   * dependency graph.
    */
   requires?: string;
   lessonCount: number;
