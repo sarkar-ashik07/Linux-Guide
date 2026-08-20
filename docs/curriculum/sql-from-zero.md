@@ -18,7 +18,8 @@ there applies here unchanged, because the lesson shape is identical.
 | Chapter 1                 | **Built.** The reference chapter.             |
 | Chapter 2                 | **Built.**                                    |
 | Chapter 3 + Milestone 1   | **Built.**                                    |
-| Chapters 4–10             | Outlined below.                               |
+| Chapter 4                 | **Built.**                                    |
+| Chapters 5–10             | Outlined below.                               |
 
 Every feature this plan assumes was verified against the shipped engine, not assumed:
 recursive CTEs (Chapter 6), the full window-function set (Chapter 7), `RIGHT`/`FULL OUTER
@@ -291,6 +292,21 @@ in an unfamiliar directory. `sqlLabSchema` rejects `cwd`, so that rule is enforc
 Lesson 5 is the Chapter 4 equivalent of Chapter 2 lesson 4: the lesson that stops a learner
 shipping a confident wrong number. A join that silently doubles every row is the single most
 common serious mistake in analyst SQL.
+
+The worked case does both damages at once, which is the honest shape of it. Joining `tickets`
+to `customers` and then to `subscriptions` returns **985 rows for 816 real tickets**, out of
+900 — some were dropped because their customer has no subscription, and others counted twice
+because their customer has two. Nothing errors, and 985 is a number somebody would put in an
+email. The safe counterexample is taught beside it: summing invoices down a three-table chain
+gives exactly `sum(amount) FROM invoices`, because every step is many-to-one. "Joins double
+things" would be a superstition; the rule is about direction.
+
+**One more thing this plan had wrong.** Lesson 4 was drafted teaching that joins must be
+written in chain order, and that the wrong order is refused with `no such column`. **This
+engine accepts it** and returns the same 2,203 rows — SQLite resolves a join condition that
+names a table introduced further down. Most databases refuse it. It is now a portability
+note, in the same shape as the Chapter 3 alias finding, and for the same reason: teaching a
+refusal that does not happen is teaching something to unlearn.
 
 ### Chapter 5 — Shaping values
 
