@@ -198,7 +198,7 @@ describe('creating and changing files', () => {
   });
 
   it('follows a symlink to its target', () => {
-    expect(run('cat /home/ash/lab/readme')).toContain('# Phase 0');
+    expect(run('cat /home/ash/lab/readme')).toContain('# Shell notes');
   });
 
   it('creates a symlink that resolves', () => {
@@ -296,6 +296,344 @@ describe('error handling', () => {
     for (const line of ['|||', 'cat "unterminated', 'grep [', 'cd', '   ', '$$$']) {
       expect(() => shell.execute(line)).not.toThrow();
     }
+  });
+});
+
+/*
+ * A lesson shows a transcript and claims it is what the machine prints. These
+ * assert the claim, so a change to either one fails the build rather than
+ * teaching a format that does not exist anywhere.
+ */
+describe('output that lessons quote verbatim', () => {
+  it('prints the date the way GNU date does', () => {
+    expect(run('date')).toMatch(
+      /^[A-Z][a-z]{2} [ 0-9]\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d UTC\n$/,
+    );
+  });
+
+  it('right-aligns history numbers the way bash does', () => {
+    shell.execute('pwd');
+    shell.execute('whoami');
+    expect(run('history')).toBe('    1  pwd\n    2  whoami\n    3  history\n');
+  });
+
+  it('names no distribution in uname', () => {
+    expect(run('uname -a')).not.toMatch(/ubuntu|debian|fedora|arch|mint/i);
+  });
+
+  it('tells a program apart from a text file', () => {
+    // The magic bytes lived here as a raw 0x7F, invisible in the editor and in
+    // every diff, so this check matched nothing and `file` called every binary
+    // on the machine "ASCII text".
+    expect(run('file /usr/bin/ls')).toContain('ELF 64-bit');
+    expect(run('file /home/ash/report.txt')).toContain('ASCII text');
+    expect(run('file /home/ash/lab/backup.sh')).toContain('shell script');
+  });
+
+  it('answers --help on every command', () => {
+    // It used to be parsed as a flag and ignored, so `ls --help` listed your
+    // files — teaching a learner that asking a command for help does nothing.
+    expect(run('ls --help')).toContain('Usage: ls');
+    expect(run('ls --help')).not.toContain('report.txt');
+    expect(run('mkdir --help')).toContain('Usage: mkdir [-p] DIRECTORY...');
+  });
+
+  it('answers --version without inventing a GNU release', () => {
+    expect(run('mkdir --version')).toBe('mkdir (linux-guide sandbox) 1.0\n');
+  });
+
+  it('has a manual page for every command it ships', () => {
+    // "No manual entry for mkdir" is the worst answer this sandbox could give
+    // inside a chapter about looking things up.
+    for (const name of ['mkdir', 'wc', 'touch', 'head', 'file', 'echo']) {
+      expect(run(`man ${name}`), name).toContain('SYNOPSIS');
+      expect(err(`man ${name}`), name).toBe('');
+    }
+    // A section that genuinely does not exist still fails honestly.
+    expect(err('man 5 mkdir')).toContain('No manual entry');
+  });
+
+  it('finds a command from a word in its description', () => {
+    expect(run('apropos copy')).toContain('cp');
+    expect(run('whatis ls')).toContain('list directory contents');
+    expect(err('apropos zzzz')).toContain('nothing appropriate');
+  });
+
+  it('reports a failed mkdir the way GNU does', () => {
+    // Names the directory as it was typed, not as the filesystem resolved it.
+    expect(err('mkdir a/b/c')).toBe(
+      "mkdir: cannot create directory 'a/b/c': No such file or directory\n",
+    );
+  });
+
+  it('ships a file too long to read in one screen', () => {
+    // Chapter 4 teaches `head`, `tail` and `wc`. Without a long file those are
+    // tools with no problem to solve.
+    expect(run('wc -l /var/log/access.log').trim()).toMatch(/^200 /);
+    expect(run('head -n 1 /var/log/access.log')).toContain('GET ');
+  });
+});
+
+/**
+ * Chapter 6 leans on every one of these. Each was wrong before the chapter was
+ * written, and each would have taught a learner something untrue.
+ */
+describe('copying, moving and deleting', () => {
+  beforeEach(() => {
+    shell.execute('mkdir -p practice');
+    shell.execute('cd practice');
+  });
+
+  it('names the operand as it was typed, not as it resolved', () => {
+    shell.execute('mkdir old');
+    expect(err('rm old')).toBe("rm: cannot remove 'old': Is a directory\n");
+    expect(err('rm nothere')).toBe("rm: cannot remove 'nothere': No such file or directory\n");
+  });
+
+  it('gives the real failsafe message for the root directory', () => {
+    expect(err('rm -rf /')).toBe(
+      "rm: it is dangerous to operate recursively on '/'\n" +
+        'rm: use --no-preserve-root to override this failsafe\n',
+    );
+  });
+
+  it('refuses a destination written with a slash when it is not a directory', () => {
+    // Without this, `mv notes.txt backup/` silently renames the file to
+    // `backup` and the trailing-slash habit teaches nothing.
+    shell.execute('echo hi > notes.txt');
+    expect(err('mv notes.txt backup/')).toBe(
+      "mv: cannot move 'notes.txt' to 'backup/': Not a directory\n",
+    );
+    expect(shell.execute('ls').stdout).toContain('notes.txt');
+    expect(stripAnsi(shell.execute('ls').stdout)).not.toContain('backup');
+  });
+
+  it('asks under -i, and end of input answers no', () => {
+    // Real `rm -i` with nothing to read treats it as "no". The practice
+    // terminal has no keyboard for the answer, so this is the honest result
+    // rather than a shortcut.
+    shell.execute('touch keepme.txt');
+    expect(err('rm -i keepme.txt')).toBe("rm: remove regular empty file 'keepme.txt'? \n");
+    expect(run('ls')).toContain('keepme.txt');
+
+    shell.execute('echo one > x.txt');
+    shell.execute('echo two > y.txt');
+    expect(err('cp -i x.txt y.txt')).toBe("cp: overwrite 'y.txt'? \n");
+    expect(run('cat y.txt')).toBe('two\n');
+  });
+
+  it('lets -f beat -i, as GNU documents', () => {
+    shell.execute('touch gone.txt');
+    expect(err('rm -fi gone.txt')).toBe('');
+    expect(run('ls')).not.toContain('gone.txt');
+  });
+
+  it('overwrites an existing destination in silence', () => {
+    shell.execute('echo keep > a.txt');
+    shell.execute('echo lose > b.txt');
+    expect(err('cp a.txt b.txt')).toBe('');
+    expect(run('cat b.txt')).toBe('keep\n');
+  });
+
+  it('shows a directory’s own line with -d', () => {
+    expect(run('ls -ld /etc')).toMatch(/^drwxr-xr-x/);
+    expect(run('ls -ld /etc')).not.toContain('hostname');
+  });
+
+  it('pluralises the tree summary the way tree does', () => {
+    shell.execute('mkdir -p one');
+    shell.execute('touch one/only.txt');
+    expect(run('tree one')).toContain('0 directories, 1 file\n');
+    shell.execute('touch one/second.txt');
+    expect(run('tree one')).toContain('0 directories, 2 files\n');
+  });
+
+  it('gives a copy to whoever made it, and leaves a move’s owner alone', () => {
+    /*
+     * The difference between cp and mv, and a real trap: copying a root-owned
+     * file into your own directory used to produce a file you still could not
+     * write. Milestone 2 walks exactly this path.
+     */
+    shell.execute('cp /var/www/html/index.html taken.html');
+    expect(run('ls -l taken.html')).toContain('ash       ash');
+    expect(shell.execute('echo mine > taken.html').stderr).toBe('');
+
+    // A move is the same file under a new name, so the owner survives it.
+    shell.execute('cp /var/www/html/index.html /tmp/moved.html');
+    expect(run('ls -l /tmp/moved.html')).toContain('ash');
+  });
+
+  it('copies ownership down a whole tree', () => {
+    shell.execute('cp -r /var/www/html site');
+    expect(run('ls -ld site')).toContain('ash');
+    expect(run('ls -l site')).toContain('ash');
+  });
+
+  it('totals the counts when wc is given more than one file', () => {
+    shell.execute('echo one > a.log');
+    shell.execute('echo two > b.log');
+    expect(run('wc -l *.log')).toBe('     1 a.log\n     1 b.log\n     2 total\n');
+    // One file gets no total, exactly as GNU does it.
+    expect(run('wc -l a.log')).toBe('     1 a.log\n');
+  });
+
+  it('decides removal on the directory, not on the file', () => {
+    // `/etc/hostname` is readable by everyone and still cannot be removed,
+    // because `/etc` has no `w` for this user. Chapter 6 teaches exactly this.
+    expect(run('ls -l /etc/hostname')).toMatch(/^-rw-r--r--/);
+    expect(err('rm /etc/hostname')).toBe("rm: cannot remove '/etc/hostname': Permission denied\n");
+  });
+});
+
+/** Chapter 7 rests on all of these, and each was wrong before it was written. */
+describe('searching', () => {
+  it('will not walk into a directory it may not read', () => {
+    // Chapter 3 teaches that `/root` refuses you. `find` used to list what was
+    // inside it anyway, which contradicted the lesson outright.
+    expect(err('find /root')).toBe("find: '/root': Permission denied\n");
+    expect(run('find /root')).toBe('/root\n');
+  });
+
+  it('reports a start path that is not there', () => {
+    expect(err('find /nowhere')).toBe("find: '/nowhere': No such file or directory\n");
+  });
+
+  it('refuses a stray path after the expression', () => {
+    /*
+     * This is what an unquoted `find . -name *.txt` becomes once the shell has
+     * expanded it against several files. GNU refuses rather than guessing, and
+     * the lesson that teaches the quotes depends on the refusal.
+     */
+    shell.execute('mkdir -p hunt/deep');
+    shell.execute('cd hunt');
+    shell.execute('echo a > one.txt');
+    shell.execute('echo b > two.txt');
+    shell.execute('echo c > deep/three.txt');
+
+    // Two names here, so the shell hands `find` two of them and it refuses.
+    expect(err('find . -name *.txt')).toBe("find: paths must precede expression: 'two.txt'\n");
+    expect(run('find . -name "*.txt"')).toBe('./deep/three.txt\n./one.txt\n./two.txt\n');
+
+    // One name here, so the expansion is silent and simply wrong: the nested
+    // file is missed and nothing at all says so.
+    shell.execute('rm two.txt');
+    expect(run('find . -name *.txt')).toBe('./one.txt\n');
+  });
+
+  it('labels a recursive hit the way the search was asked for', () => {
+    shell.execute('mkdir -p hunt/deep');
+    shell.execute('echo needle > hunt/deep/found.txt');
+    // Not the absolute path, and named even though only one file matched.
+    expect(run('grep -r needle hunt')).toBe('hunt/deep/found.txt:needle\n');
+    shell.execute('cd hunt');
+    expect(run('grep -r needle .')).toBe('./deep/found.txt:needle\n');
+  });
+
+  it('refuses a recursive search wherever cat would be refused', () => {
+    // Reading the node directly would have walked straight past the mode bits.
+    const stderr = err('grep -r root /etc');
+    expect(stderr).toContain('grep: /etc/shadow: Permission denied');
+    expect(stderr).toContain('grep: /etc/sudoers: Permission denied');
+    expect(run('grep -r root /etc')).not.toContain('19700');
+  });
+
+  it('names the operand when a file cannot be read', () => {
+    expect(err('grep alpha nosuchfile.txt')).toBe(
+      'grep: nosuchfile.txt: No such file or directory\n',
+    );
+  });
+});
+
+describe('running a script by path', () => {
+  it('refuses without the execute bit, and runs with it', () => {
+    // The moment Chapters 4 and 6 kept promising. Before this, `./deploy.sh`
+    // reported "command not found", which blamed the name rather than the mode.
+    shell.execute('cp /home/ash/lab/deploy.sh .');
+    expect(err('./deploy.sh')).toBe('bash: ./deploy.sh: Permission denied\n');
+
+    shell.execute('chmod u+x deploy.sh');
+    expect(run('./deploy.sh')).toBe('deploying...\n');
+  });
+
+  it('names the real reason for other failures', () => {
+    expect(err('./nosuch.sh')).toBe('bash: ./nosuch.sh: No such file or directory\n');
+    expect(err('/usr/bin/cat')).toBe('bash: /usr/bin/cat: cannot execute binary file\n');
+  });
+});
+
+describe('pipelines and streams', () => {
+  it('prints every pipeline on a line, not just the last', () => {
+    // `echo one; echo two` used to print only `two`, because each pipeline
+    // overwrote the previous one's output instead of adding to it.
+    expect(run('echo one; echo two')).toBe('one\ntwo\n');
+  });
+
+  it('lists one name per line when stdout is not a terminal', () => {
+    // Real `ls` prints columns to a screen and one name per line to a pipe or
+    // a file. Without this, `ls | wc -l` answered 1 for any directory.
+    // /usr/bin holds one file per installed program, derived from the package
+    // catalogue rather than hand-picked, so the count moves when it does.
+    expect(Number(run('ls /usr/bin | wc -l').trim())).toBeGreaterThan(50);
+    expect(run('ls /usr/bin | head -n 2')).toBe('apropos\napt\n');
+    // Still columns when it really is the screen, filled down the first column
+    // before moving across, with each column sized to its own longest name.
+    const bin = run('ls /usr/bin').split('\n').filter(Boolean);
+    expect(bin[0]?.startsWith('apropos')).toBe(true);
+    expect(bin.every((line) => line.length <= 80)).toBe(true);
+
+    // `ls /` does not fit, so it wraps — down the first column, then across.
+    const root = run('ls /').split('\n').filter(Boolean);
+    expect(root).toHaveLength(2);
+    expect(root[0]?.startsWith('bin')).toBe(true);
+    expect(root[1]?.startsWith('boot')).toBe(true);
+    expect(root.every((line) => line.length <= 80)).toBe(true);
+  });
+
+  it('discards everything written to /dev/null', () => {
+    // Modelling it as an ordinary file meant `2> /dev/null` *collected* the
+    // errors it exists to throw away, and the next `cat` printed them back.
+    shell.execute('find / -name shadow 2> /dev/null');
+    expect(run('cat /dev/null')).toBe('');
+    shell.execute('echo gone > /dev/null');
+    expect(run('cat /dev/null')).toBe('');
+  });
+
+  it('carries blocksForMs through, so a slow command still blocks', () => {
+    // Accumulating output across `;` once dropped this, and `sleep 5` returned
+    // instantly — which silently broke the Ctrl-C lab in Chapter 1.
+    expect(shell.execute('sleep 5').blocksForMs).toBe(5000);
+  });
+
+  it('keeps stdout and stderr apart', () => {
+    // The whole basis of Chapter 8's first lesson: `>` catches one stream and
+    // the other still reaches the screen.
+    shell.execute('mkdir -p streams');
+    shell.execute('cd streams');
+
+    expect(err('ls /etc/hostname /nosuchfile > out.txt')).toContain('No such file or directory');
+    expect(run('cat out.txt')).toBe('/etc/hostname\n');
+
+    expect(run('ls /etc/hostname /nosuchfile 2> err.txt')).toBe('/etc/hostname\n');
+    expect(run('cat err.txt')).toContain('No such file or directory');
+  });
+
+  it('sends only stdout down a pipe', () => {
+    // The error still reaches the screen, and `wc` counts one line, not two.
+    const result = shell.execute('ls /etc/hostname /nosuchfile | wc -l');
+    expect(stripAnsi(result.stdout).trim()).toBe('1');
+    expect(stripAnsi(result.stderr)).toContain('No such file or directory');
+  });
+
+  it('runs the chapter’s worked pipeline', () => {
+    // Every 404 in the access log comes from one address, and it is the same
+    // one brute-forcing ssh in auth.log. The chapter is built on this holding.
+    expect(run('grep " 404 " /var/log/access.log | cut -d " " -f 1 | sort -u')).toBe(
+      '203.0.113.44\n',
+    );
+    expect(run('grep -c "Failed password" /var/log/auth.log')).toBe('7\n');
+    expect(run('cut -d " " -f 9 /var/log/access.log | sort | uniq -c | sort -rn')).toBe(
+      '    163 200\n     29 404\n      8 500\n',
+    );
   });
 });
 

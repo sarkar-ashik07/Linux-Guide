@@ -13,6 +13,7 @@ import { mutateCommands } from './mutate';
 import { permissionCommands } from './permissions';
 import { textCommands } from './text';
 import { systemCommands } from './system';
+import { softwareCommands } from './software';
 
 const ALL: CommandSpec[] = [
   ...navigationCommands,
@@ -21,6 +22,7 @@ const ALL: CommandSpec[] = [
   ...permissionCommands,
   ...textCommands,
   ...systemCommands,
+  ...softwareCommands,
 ];
 
 const REGISTRY = new Map<string, CommandSpec>(ALL.map((command) => [command.name, command]));
@@ -45,4 +47,5 @@ export const COMMAND_GROUPS: { label: string; commands: string[] }[] = [
   { label: 'permissions', commands: permissionCommands.map((c) => c.name) },
   { label: 'text processing', commands: textCommands.map((c) => c.name) },
   { label: 'system', commands: systemCommands.map((c) => c.name) },
+  { label: 'software', commands: softwareCommands.map((c) => c.name) },
 ];

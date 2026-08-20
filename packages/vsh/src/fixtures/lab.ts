@@ -12,19 +12,60 @@
  */
 
 import { createDirectory, createFile, createSymlink } from '../fs/node';
+import { seedInstalled } from '../commands/software';
 import type { DirectoryNode } from '../types';
 
 const USER = 'ash';
+
+/** What a real binary starts with, so `file` can tell one from a text file. */
+const ELF_MAGIC = '\x7fELF';
+
+/**
+ * A web log long enough that reading it whole is a mistake.
+ *
+ * Chapter 4 teaches `head`, `tail` and `wc`, and none of those lessons work if
+ * every file in the sandbox fits on one screen — the learner is handed a tool
+ * with no problem to solve. Exactly 200 lines, so `wc -l` gives a round number
+ * worth checking against.
+ *
+ * Deterministic, and seeded with a story: one address works through `/admin`
+ * paths collecting 404s, which is what Chapter 7 will search for and Chapter 8
+ * will count.
+ */
+function createAccessLog(): string {
+  const visitors = ['192.168.1.22', '192.168.1.40', '203.0.113.9', '198.51.100.7'];
+  const pages = ['/index.html', '/about.html', '/docs/install.html', '/contact.html'];
+  const probes = ['/admin', '/admin/login', '/wp-admin', '/.env', '/backup.zip'];
+
+  const lines: string[] = [];
+  for (let index = 0; index < 200; index += 1) {
+    // Four requests a minute, a quarter of a minute apart. Strictly increasing,
+    // because a log that jumps backwards teaches the wrong thing about logs.
+    const minute = String(Math.floor(index / 4)).padStart(2, '0');
+    const second = String((index % 4) * 15).padStart(2, '0');
+    const stamp = `10/Aug/2026:06:${minute}:${second} +0000`;
+
+    // Every seventh request is the prober, and it always misses.
+    const probing = index % 7 === 3;
+    const host = probing ? '203.0.113.44' : visitors[index % visitors.length];
+    const path = probing ? probes[index % probes.length] : pages[index % pages.length];
+    const status = probing ? 404 : index % 23 === 0 ? 500 : 200;
+    const size = probing ? 162 : 800 + ((index * 37) % 900);
+
+    lines.push(`${host} - - [${stamp}] "GET ${path} HTTP/1.1" ${status} ${size}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
 
 const owned = { owner: USER, group: USER };
 const script = { ...owned, mode: '755' };
 
 export function createLabFilesystem(): DirectoryNode {
-  return createDirectory({
+  const root = createDirectory({
     bin: createSymlink('/usr/bin'),
     boot: createDirectory({
-      'vmlinuz-6.8.0-45-generic': createFile('ELF kernel image', { mode: '600' }),
-      'initrd.img-6.8.0-45-generic': createFile('ELF initramfs', { mode: '600' }),
+      'vmlinuz-6.8.0-45-generic': createFile(`${ELF_MAGIC} kernel image`, { mode: '600' }),
+      'initrd.img-6.8.0-45-generic': createFile(`${ELF_MAGIC} initramfs`, { mode: '600' }),
       grub: createDirectory({
         'grub.cfg': createFile('set timeout=10\nset default=0\n', { mode: '444' }),
       }),
@@ -110,12 +151,12 @@ export function createLabFilesystem(): DirectoryNode {
           '.profile': createFile('# ~/.profile\n', owned),
           notes: createDirectory(
             {
-              'phase0.md': createFile(
-                '# Phase 0\n\nThe man page is the first place to look, not the last.\nSection 1 is commands, section 5 is file formats.\n',
+              'shell-notes.md': createFile(
+                '# Shell notes\n\nThe man page is the first place to look, not the last.\nSection 1 is commands, section 5 is file formats.\n',
                 owned,
               ),
               'todo.txt': createFile(
-                'read TLCL chapter 4\nfinish bandit level 6\nset up a timeshift snapshot\ncheck ufw status\nharden sshd_config\n',
+                'read TLCL chapter 4\nfinish bandit level 6\ntake a snapshot before the next lab\ncheck the firewall status\nharden sshd_config\n',
                 owned,
               ),
             },
@@ -145,12 +186,22 @@ export function createLabFilesystem(): DirectoryNode {
                 ].join('\n'),
                 owned,
               ),
-              readme: createSymlink('/home/ash/notes/phase0.md', owned),
+              readme: createSymlink('/home/ash/notes/shell-notes.md', owned),
             },
             owned,
           ),
+          // Five lines, with the last one repeated: the first file a learner
+          // reads in Chapter 1, and the duplicate is what `uniq` removes in
+          // Chapter 8. Its wording restates Chapter 1's own vocabulary.
           'report.txt': createFile(
-            'Linux is a kernel.\nGNU is most of the userland.\nThe shell is how you talk to both.\nEverything is a file.\nEverything is a file.\n',
+            [
+              'Linux is a kernel.',
+              'A distribution adds everything else.',
+              'The shell is how you talk to both.',
+              'Everything is a file.',
+              'Everything is a file.',
+              '',
+            ].join('\n'),
             owned,
           ),
         },
@@ -184,23 +235,23 @@ export function createLabFilesystem(): DirectoryNode {
     ),
     usr: createDirectory({
       bin: createDirectory({
-        bash: createFile('ELF', { mode: '755' }),
-        cat: createFile('ELF', { mode: '755' }),
-        chmod: createFile('ELF', { mode: '755' }),
-        find: createFile('ELF', { mode: '755' }),
-        grep: createFile('ELF', { mode: '755' }),
-        ls: createFile('ELF', { mode: '755' }),
+        bash: createFile(ELF_MAGIC, { mode: '755' }),
+        cat: createFile(ELF_MAGIC, { mode: '755' }),
+        chmod: createFile(ELF_MAGIC, { mode: '755' }),
+        find: createFile(ELF_MAGIC, { mode: '755' }),
+        grep: createFile(ELF_MAGIC, { mode: '755' }),
+        ls: createFile(ELF_MAGIC, { mode: '755' }),
         // The three setuid binaries a real Ubuntu box ships.
-        passwd: createFile('ELF', { mode: '4755' }),
-        sudo: createFile('ELF', { mode: '4755' }),
-        mount: createFile('ELF', { mode: '4755' }),
-        ping: createFile('ELF', { mode: '755' }),
-        python3: createFile('ELF', { mode: '755' }),
-        tar: createFile('ELF', { mode: '755' }),
-        vim: createFile('ELF', { mode: '755' }),
+        passwd: createFile(ELF_MAGIC, { mode: '4755' }),
+        sudo: createFile(ELF_MAGIC, { mode: '4755' }),
+        mount: createFile(ELF_MAGIC, { mode: '4755' }),
+        ping: createFile(ELF_MAGIC, { mode: '755' }),
+        python3: createFile(ELF_MAGIC, { mode: '755' }),
+        tar: createFile(ELF_MAGIC, { mode: '755' }),
+        vim: createFile(ELF_MAGIC, { mode: '755' }),
       }),
       lib: createDirectory({}),
-      sbin: createDirectory({ useradd: createFile('ELF', { mode: '755' }) }),
+      sbin: createDirectory({ useradd: createFile(ELF_MAGIC, { mode: '755' }) }),
       share: createDirectory({ doc: createDirectory({}) }),
     }),
     var: createDirectory({
@@ -223,11 +274,14 @@ export function createLabFilesystem(): DirectoryNode {
           { mode: '640', owner: 'syslog', group: 'adm' },
         ),
         syslog: createFile(
-          'Aug 10 06:25:01 linux-box CRON[4410]: (root) CMD (cd / && run-parts /etc/cron.hourly)\nAug 10 06:39:12 linux-box systemd[1]: Started Daily apt upgrade and clean activities.\n',
+          'Aug 10 06:25:01 linux-box CRON[4410]: (root) CMD (cd / && run-parts /etc/cron.hourly)\nAug 10 06:39:12 linux-box systemd[1]: Started daily package upgrade and clean activities.\n',
           { mode: '640', owner: 'syslog', group: 'adm' },
         ),
-        'dpkg.log': createFile(
-          '2026-08-09 20:02:11 install shellcheck:amd64 <none> 0.9.0-1\n2026-08-10 06:39:20 upgrade openssh-server:amd64 1:9.6p1-3 1:9.6p1-3ubuntu13\n',
+        // Readable by anyone: Chapter 4 needs a long file a learner can open.
+        'access.log': createFile(createAccessLog()),
+        // Named for the job, not for one distribution's package manager.
+        'packages.log': createFile(
+          '2026-08-09 20:02:11 install shellcheck 0.9.0-1\n2026-08-10 06:39:20 upgrade openssh-server 9.6p1-3\n',
         ),
       }),
       www: createDirectory({
@@ -238,4 +292,16 @@ export function createLabFilesystem(): DirectoryNode {
       tmp: createDirectory({}),
     }),
   });
+
+  /*
+   * Package state last, derived from the catalogue.
+   *
+   * `/usr/bin` used to hold thirteen hand-picked files while the shell could
+   * run fifty-eight commands, so `type sort` and `which sort` disagreed on a
+   * machine whose third chapter has the learner compare them. Deriving the
+   * directory from what is installed keeps the two answers the same, and it
+   * is what lets `apt install` be a real change rather than a printed claim.
+   */
+  seedInstalled(root);
+  return root;
 }

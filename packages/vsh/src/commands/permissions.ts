@@ -17,12 +17,39 @@ const chmod: CommandSpec = {
   name: 'chmod',
   summary: 'change permission bits, octal or symbolic',
   synopsis: 'chmod [-R] MODE FILE...',
+  /*
+   * chmod reads its own argv because a mode can look exactly like a flag:
+   * `chmod -w report.txt` removes write for everyone, and letting the flag
+   * parser have it would turn a valid command into "invalid option -- 'w'".
+   */
+  ownArgv: true,
   run: (ctx) => {
-    const [modeArgument, ...operands] = ctx.args;
+    let recursive = false;
+    let modeArgument: string | undefined;
+    const operands: string[] = [];
+
+    for (const token of ctx.argv) {
+      if (modeArgument === undefined && /^-[rwxXst]+$/.test(token)) {
+        modeArgument = token;
+        continue;
+      }
+      if (token === '-R' || token === '--recursive') {
+        recursive = true;
+        continue;
+      }
+      if (token.startsWith('-') && token !== '-') {
+        return fail(
+          `chmod: invalid option -- '${token.replace(/^-+/, '')}'\n` +
+            `Try 'chmod --help' for more information.`,
+        );
+      }
+      if (modeArgument === undefined) modeArgument = token;
+      else operands.push(token);
+    }
+
     if (modeArgument === undefined || operands.length === 0) {
       throw new UsageError('chmod: missing operand');
     }
-    const recursive = hasFlag(ctx.flags, 'R', 'recursive');
     const errors: string[] = [];
 
     const applyTo = (path: string, label: string): void => {
@@ -61,6 +88,8 @@ const chown: CommandSpec = {
   name: 'chown',
   summary: 'change the owner of a file',
   synopsis: 'chown [-R] OWNER[:GROUP] FILE...',
+  knownFlags: ['R'],
+  knownLongFlags: ['recursive'],
   run: (ctx) => {
     const [specification, ...operands] = ctx.args;
     if (specification === undefined || operands.length === 0) {
@@ -73,19 +102,28 @@ const chown: CommandSpec = {
     }
 
     const [owner, group] = specification.split(':');
+    // -R was in the synopsis and was never read, so `chown -R` changed exactly
+    // one directory and left everything inside it alone.
+    const recursive = hasFlag(ctx.flags, 'R', 'recursive');
     const errors: string[] = [];
 
-    for (const operand of operands) {
-      const node = ctx.fs.lookup(pathOf(ctx, operand), {
-        ...access(ctx, 'chown'),
-        followSymlinks: false,
-      });
+    const applyTo = (path: string, label: string): void => {
+      const node = ctx.fs.lookup(path, { ...access(ctx, 'chown'), followSymlinks: false });
       if (!node) {
-        errors.push(`chown: cannot access '${operand}': No such file or directory`);
-        continue;
+        errors.push(`chown: cannot access '${label}': No such file or directory`);
+        return;
       }
       if (owner) node.owner = owner;
       if (group) node.group = group;
+    };
+
+    for (const operand of operands) {
+      const path = pathOf(ctx, operand);
+      applyTo(path, operand);
+      if (!recursive) continue;
+      for (const entry of ctx.fs.walk(path, access(ctx, 'chown'))) {
+        if (entry.path !== path) applyTo(entry.path, entry.path);
+      }
     }
 
     return errors.length > 0 ? fail(errors.join('\n')) : OK;
@@ -115,11 +153,45 @@ const whoami: CommandSpec = {
 const id: CommandSpec = {
   name: 'id',
   summary: 'print user and group identity',
-  synopsis: 'id [USER]',
+  synopsis: 'id [-u] [-g] [-G] [-n] [USER]',
+  knownFlags: ['u', 'g', 'G', 'n'],
   run: (ctx) => {
     const { user } = ctx.session;
-    const groups = user.groups.map((group, index) => `${1000 + index}(${group})`).join(',');
-    return ok(`uid=${user.uid}(${user.name}) gid=${user.gid}(${user.name}) groups=${groups}\n`);
+    /*
+     * The numbers come from `/etc/group`, not from a counter.
+     *
+     * Chapter 3 teaches that a group is a line in that file with a number on
+     * it, and then has the learner read the file. An `id` that invented its
+     * own numbers contradicted the lesson on the same screen.
+     */
+    const gidByName = new Map<string, string>();
+    try {
+      for (const line of ctx.fs.readFile('/etc/group').split('\n')) {
+        const [name, , gid] = line.split(':');
+        if (name && gid) gidByName.set(name, gid);
+      }
+    } catch {
+      // No /etc/group in this filesystem: fall back to the session's own ids.
+    }
+
+    const names = hasFlag(ctx.flags, 'n');
+    const uid = ctx.session.elevated ? 0 : user.uid;
+    const name = ctx.session.elevated ? 'root' : user.name;
+
+    // `id -u` is how a script asks "am I root?", so it has to answer with a
+    // bare number and nothing else.
+    if (hasFlag(ctx.flags, 'u')) return ok(`${names ? name : uid}\n`);
+    if (hasFlag(ctx.flags, 'g')) return ok(`${names ? name : user.gid}\n`);
+    if (hasFlag(ctx.flags, 'G')) {
+      return ok(
+        `${user.groups.map((group) => (names ? group : (gidByName.get(group) ?? user.gid))).join(' ')}\n`,
+      );
+    }
+
+    const groups = user.groups
+      .map((group) => `${gidByName.get(group) ?? String(user.gid)}(${group})`)
+      .join(',');
+    return ok(`uid=${uid}(${name}) gid=${user.gid}(${user.name}) groups=${groups}\n`);
   },
 };
 
@@ -134,6 +206,9 @@ const getcap: CommandSpec = {
   name: 'getcap',
   summary: 'list file capabilities, the modern alternative to setuid',
   synopsis: 'getcap [-r] PATH',
+  // -r is accepted because this always searches recursively; the capability
+  // table is fixed, so there is nothing a non-recursive mode could report.
+  knownFlags: ['r'],
   run: (ctx) => {
     // Capabilities are modelled as a fixed table: the emulator's filesystem has
     // no capability xattrs, but the lesson needs something realistic to find.
@@ -154,6 +229,8 @@ const sudoCommand: CommandSpec = {
   name: 'sudo',
   summary: 'run a single command as root',
   synopsis: 'sudo COMMAND [ARGS...]',
+  // Everything after `sudo` belongs to the command being elevated.
+  ownArgv: true,
   run: (ctx) => {
     if (ctx.argv.length === 0) throw new UsageError('usage: sudo COMMAND');
     if (!ctx.session.user.groups.includes('sudo')) {

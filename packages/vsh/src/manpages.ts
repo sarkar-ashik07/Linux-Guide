@@ -14,10 +14,16 @@ NAME
 
 SYNOPSIS
        man [SECTION] PAGE
+       man -k KEYWORD
 
 DESCRIPTION
        man is the system's manual pager. Each PAGE argument is normally the
        name of a program, utility or function.
+
+       -k, --apropos
+              search every page description for KEYWORD. This is the command
+              to reach for when you know what you want and not what it is
+              called; it is the same search apropos(1) does.
 
        Sections you will actually use:
 
@@ -41,10 +47,12 @@ SYNOPSIS
 
 DESCRIPTION
        List information about the FILEs (the current directory by default).
-       Entries are sorted alphabetically.
 
        -a, --all
               do not ignore entries starting with .
+
+       -A, --almost-all
+              like -a, but without . and ..
 
        -l     use a long listing format: permissions, links, owner, group,
               size, timestamp, name
@@ -55,6 +63,35 @@ DESCRIPTION
        -F, --classify
               append an indicator (/ for directories, * for executables,
               @ for symlinks)
+
+       -d, --directory
+              list the directory itself, not what is inside it
+
+       -R, --recursive
+              list every subdirectory too
+
+       -r, --reverse
+              reverse whatever order is in effect
+
+       -t     sort by time, newest first
+
+       -S     sort by size, largest first
+
+       -1     one entry per line
+
+       -C     list in columns; this is already the default on a screen
+
+SORTING
+       Entries are sorted by the locale, not by their raw bytes, and the
+       locale ignores punctuation. Two consequences surprise everyone once:
+       .profile sorts as "profile" and lands among the ordinary names, and
+       report10.txt comes before report1.txt because the dot is skipped and
+       a digit sorts before a letter.
+
+OUTPUT SHAPE
+       Writing to a screen, ls fills the first column downwards and then
+       moves across. Writing to a pipe or a file it prints one name per
+       line, which is why piping ls into wc -l counts entries.
 
 SEE ALSO
        stat(1), find(1)`,
@@ -82,6 +119,9 @@ DESCRIPTION
               4000  setuid   run as the file's owner
               2000  setgid   run as the file's group
               1000  sticky   only the owner may delete, used on /tmp
+
+       -R, --recursive
+              apply the change to a directory and everything inside it
 
 EXAMPLES
        chmod 640 secrets.txt      owner reads and writes, group reads
@@ -151,14 +191,36 @@ DESCRIPTION
        -n, --line-number      prefix each output line with its line number
        -c, --count            print only the number of matching lines
        -r, --recursive        search every file under each directory
+       -R                     the same, spelled the other way
+       -w, --word-regexp      match only whole words
+       -o, --only-matching    print the matching text, not the whole line
+       -l, --files-with-matches   print only the names of files that match
+       -L, --files-without-match  print only the names of files that do not
+       -q, --quiet            print nothing; the exit status is the answer
+       -h, --no-filename      never print the file name
+       -H, --with-filename    always print the file name
+       -E, --extended-regexp  read PATTERN as an extended expression
+       -F, --fixed-strings    read PATTERN as plain text, not a pattern
+       -A NUM                 also print NUM lines after each match
+       -B NUM                 also print NUM lines before each match
+       -C NUM                 both: NUM lines either side
 
        PATTERN is a regular expression, not a glob. That distinction trips up
        nearly everyone once: * in a glob means "any characters", but in a
        regex it means "zero or more of the previous thing".
 
+REGULAR EXPRESSIONS
+       Without -E the pattern is a basic regular expression, where |, +, ?
+       and ( ) are ordinary characters until you put a backslash in front of
+       them. So 'a\\|b' means "a or b" and 'a|b' means the three characters
+       a, |, b. With -E it is the other way around, which is why -E is worth
+       reaching for the moment a pattern needs alternation.
+
 EXAMPLES
        grep -i fail /var/log/auth.log
        grep -c "Failed password" /var/log/auth.log
+       grep -w is report.txt          matches "is", never "distribution"
+       grep -o -E '[0-9]+' data.txt   print the numbers, not the lines
 
 SEE ALSO
        sed(1), awk(1), find(1)`,
@@ -215,7 +277,14 @@ SYNOPSIS
 DESCRIPTION
        With no FILE, or when FILE is -, read standard input.
 
-       -n, --number     number all output lines
+       -n, --number             number all output lines
+       -b, --number-nonblank    number only the lines with something on them
+       -E, --show-ends          print a $ at the end of each line
+       -T, --show-tabs          print a tab as ^I
+       -A, --show-all           both of the above
+
+       -E and -T are how you see whitespace you cannot otherwise see, which
+       is usually what you want when a file looks right and behaves wrong.
 
        cat is for short files. For anything longer, use less, which pages the
        output instead of flooding the terminal.
@@ -230,4 +299,88 @@ export function getManPage(key: string): string | undefined {
 
 export function listManPages(): string[] {
   return Object.keys(PAGES).sort();
+}
+
+/** The minimum a command has to know about itself to describe itself. */
+export interface Describable {
+  name: string;
+  summary: string;
+  synopsis: string;
+}
+
+const PAGE_WIDTH = 78;
+
+/** `LS(1)                        User Commands                        LS(1)` */
+function manHeader(name: string): string {
+  const corner = `${name.toUpperCase()}(1)`;
+  const middle = 'User Commands';
+  const gap = Math.max(1, Math.floor((PAGE_WIDTH - corner.length * 2 - middle.length) / 2));
+  const spacer = ' '.repeat(gap);
+  return `${corner}${spacer}${middle}${spacer}${corner}`;
+}
+
+function sentence(summary: string): string {
+  return `${summary.charAt(0).toUpperCase()}${summary.slice(1)}.`;
+}
+
+/**
+ * A manual page built from what a command already knows about itself.
+ *
+ * Every command declares a name, a one-line summary and a synopsis, so a page
+ * in the real shape can be produced for all of them. Without this, `man` says
+ * "No manual entry" for most of the commands this course teaches — which is
+ * the worst possible answer inside a chapter about looking things up.
+ *
+ * The NOTES section says the page is generated, because a learner who then
+ * reads the real one should not think the manual got shorter.
+ */
+export function generateManPage(command: Describable): string {
+  return [
+    manHeader(command.name),
+    '',
+    'NAME',
+    `       ${command.name} - ${command.summary}`,
+    '',
+    'SYNOPSIS',
+    `       ${command.synopsis}`,
+    '',
+    'DESCRIPTION',
+    `       ${sentence(command.summary)}`,
+    '',
+    'NOTES',
+    '       This page is generated from the command’s own description, so it is',
+    '       shorter than the manual on a real machine. Everything in it is true',
+    '       of this sandbox.',
+    '',
+    'SEE ALSO',
+    '       man(1), apropos(1), whatis(1)',
+  ].join('\n');
+}
+
+/**
+ * What `<command> --help` prints.
+ *
+ * GNU tools nearly all answer `--help` with a usage line and a sentence, and a
+ * learner who tries it and gets a listing of their files instead has been
+ * taught that asking does not work.
+ */
+/**
+ * What `<command> --version` prints.
+ *
+ * Names the sandbox rather than inventing a GNU release number. A learner who
+ * runs the same command on a real machine should see a different answer and
+ * understand why, which a fabricated "GNU coreutils 9.4" would prevent.
+ */
+export function renderVersion(command: Describable): string {
+  return `${command.name} (linux-guide sandbox) 1.0\n`;
+}
+
+export function renderHelp(command: Describable): string {
+  return [
+    `Usage: ${command.synopsis}`,
+    sentence(command.summary),
+    '',
+    `Run \`man ${command.name}\` for the full page.`,
+    '',
+  ].join('\n');
 }
