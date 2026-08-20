@@ -76,6 +76,7 @@ export function ChapterTestRunner({ chapterPath }: { chapterPath: string }) {
       noun="test"
       items={chapter.test.items}
       lab={chapter.test.lab}
+      environment={course.environment}
       terminalLabel={`${chapter.slug}-test`}
       back={{ href: `/learning/${chapter.path}`, label: 'Back to the lessons' }}
       onPass={onPass}

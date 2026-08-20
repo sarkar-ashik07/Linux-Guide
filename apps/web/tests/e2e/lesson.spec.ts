@@ -741,3 +741,75 @@ test('an unknown lesson slug returns the not-found page', async ({ page }) => {
   expect(response?.status()).toBe(404);
   await expect(page.getByText('No such file or directory')).toBeVisible();
 });
+
+/* ------------------------------------------------------------------------- *
+ * The SQL exam
+ * ------------------------------------------------------------------------- */
+
+const SQL_CHAPTER_1 = 'sql-from-zero/asking-a-question';
+const SQL_CHAPTER_1_LESSONS = [
+  'what-a-database-is',
+  'your-first-query',
+  'choosing-columns',
+  'putting-rows-in-order',
+  'when-a-query-goes-wrong',
+].map((slug) => `${SQL_CHAPTER_1}/${slug}`);
+
+/**
+ * The regression test for an exam that could not be passed at all.
+ *
+ * `ExamRunner` mounted a shell `Terminal` unconditionally, so every SQL exam
+ * handed its goals `{ line, shell, output, errorOutput }` while the checks read
+ * `{ statement, result, db }`. Nothing threw: every goal simply stayed unmet,
+ * so no SQL chapter test could ever be finished and nothing behind one could
+ * ever unlock. Two chapters shipped that way.
+ *
+ * No unit test could have caught it. The content gates run the objectives
+ * against a real database directly and pass; the wiring between the console and
+ * the objective is only real in a browser.
+ */
+test('a SQL exam docks a database rather than a terminal', async ({ page }) => {
+  await seedProgress(page, SQL_CHAPTER_1_LESSONS);
+  await page.goto(`/learning/${SQL_CHAPTER_1}/test`);
+  await waitForHydration(page);
+
+  // The wording follows the console, or the page sends them looking for
+  // something that is not on it.
+  await expect(page.getByText(/things to do in a database/i)).toBeVisible();
+  await page.getByRole('button', { name: /Start the test/i }).click();
+
+  await answerEveryQuestion(page);
+  await page.getByRole('button', { name: /use the database/i }).click();
+
+  await expect(page.getByLabel('SQL query')).toBeVisible();
+  await expect(page.getByLabel('Terminal input')).toHaveCount(0);
+});
+
+test('a goal in a SQL exam is met by running a query', async ({ page }) => {
+  await seedProgress(page, SQL_CHAPTER_1_LESSONS);
+  await page.goto(`/learning/${SQL_CHAPTER_1}/test`);
+  await waitForHydration(page);
+
+  await page.getByRole('button', { name: /Start the test/i }).click();
+  await answerEveryQuestion(page);
+  await page.getByRole('button', { name: /use the database/i }).click();
+
+  await expect(page.getByText(/0 of 3 done/i)).toBeVisible();
+
+  // The first goal: every agent, name and team, longest-serving first.
+  const query = page.getByLabel('SQL query');
+  await query.fill('SELECT name, team FROM agents ORDER BY hired_at');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+
+  await expect(page.getByText(/1 of 3 done/i)).toBeVisible();
+});
+
+/** Answers every question in the exam, right or wrong, to reach the lab stage. */
+async function answerEveryQuestion(page: Page): Promise<void> {
+  for (;;) {
+    await answerCurrentQuestion(page);
+    const next = page.getByRole('button', { name: /Next question/i });
+    if ((await next.count()) === 0) return;
+    await next.click();
+  }
+}

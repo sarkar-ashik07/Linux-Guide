@@ -1,6 +1,12 @@
 'use client';
 
-import type { ContentPath, Lab, TestItem } from '@linuxguide/curriculum';
+import type {
+  ContentPath,
+  Lab,
+  LessonEnvironment,
+  SqlObjectiveContext,
+  TestItem,
+} from '@linuxguide/curriculum';
 import { useMemo, useState, type ReactNode } from 'react';
 import { isAnswered, isCorrect } from '@/lib/test/answers';
 import { prepareTest } from '@/lib/test/prepare';
@@ -13,6 +19,7 @@ import {
   PageTitle,
   ProgressBar,
 } from '@/components/ui/Primitives';
+import { SqlConsole, type QueryRun } from '@/components/sql/SqlConsole';
 import { Terminal } from '@/components/terminal/Terminal';
 import { useProgress } from '@/lib/progress/store';
 
@@ -52,13 +59,59 @@ export interface ExamRunnerProps {
   noun: string;
   items: TestItem[];
   lab: Lab;
-  /** What the terminal stage is called in its title bar. */
+  /**
+   * Which console the practical stage mounts.
+   *
+   * The caller passes it for the same reason it passes `progressPath`: this
+   * file derives nothing. Getting it wrong is not a cosmetic bug — a SQL exam
+   * under a shell terminal hands every goal a context whose fields it does not
+   * read, so no goal can ever pass and the exam is unpassable. That shipped.
+   */
+  environment: LessonEnvironment;
+  /** What the practical stage is called in its title bar. */
   terminalLabel: string;
   /** Where "back" goes, from the lock screen and from a failed attempt. */
   back: { href: string; label: string };
   /** What passing opens. */
   onPass: { message: string; href: string; label: string };
 }
+
+/**
+ * What the practical stage is called, per console.
+ *
+ * A SQL exam that says "terminal" is telling the learner to look for something
+ * that is not on the page. One table rather than a conditional at each of the
+ * three places the word appears.
+ */
+const STAGE_NOUN: Record<LessonEnvironment, string> = {
+  shell: 'a terminal',
+  sql: 'a database',
+};
+
+const STAGE_CALL_TO_ACTION: Record<LessonEnvironment, string> = {
+  shell: 'Next → use the terminal',
+  sql: 'Next → use the database',
+};
+
+const STAGE_MISSED: Record<LessonEnvironment, string> = {
+  shell: 'Not done in the terminal',
+  sql: 'Not done at the database',
+};
+
+/** What a written-answer question asks for, and the marker in front of the box. */
+const ANSWER_LABEL: Record<LessonEnvironment, string> = {
+  shell: 'Type the command',
+  sql: 'Write the query',
+};
+
+/*
+ * A `$` in front of a SQL answer is a lie about which machine is being talked
+ * to. The console uses the same marker its own input does.
+ */
+const ANSWER_MARKER: Record<LessonEnvironment, string> = {
+  shell: '$',
+  sql: 'SQL',
+};
 
 export function ExamRunner({
   progressPath,
@@ -70,6 +123,7 @@ export function ExamRunner({
   noun,
   items: authored,
   lab,
+  environment,
   terminalLabel,
   back,
   onPass,
@@ -141,7 +195,8 @@ export function ExamRunner({
           </p>
           <ul className="prose-lesson text-muted mb-5 flex list-outside list-disc flex-col gap-1.5 pl-5">
             <li>
-              {authored.length} questions, then {lab.objectives.length} things to do in a terminal.
+              {authored.length} questions, then {lab.objectives.length} things to do in{' '}
+              {STAGE_NOUN[environment]}.
             </li>
             <li>You need every answer right and every goal done to pass.</li>
             <li>There are no hints and no command list on this page.</li>
@@ -231,7 +286,7 @@ export function ExamRunner({
                 {missedGoals.map((objective) => (
                   <li key={objective.id} className="border-line rounded border px-3 py-2.5">
                     <p className="text-faint mb-1 font-mono text-[10px] uppercase tracking-[0.1em]">
-                      Not done in the terminal
+                      {STAGE_MISSED[environment]}
                     </p>
                     <p className="prose-lesson text-fg text-[0.95rem]">
                       <RichText>{objective.text}</RichText>
@@ -272,6 +327,38 @@ export function ExamRunner({
   const labDone = labObjectives.every((objective) => metObjectives.includes(objective.id));
   const currentGoal = labObjectives[goalIndex];
   const currentGoalDone = currentGoal !== undefined && metObjectives.includes(currentGoal.id);
+
+  /**
+   * Offers one piece of work to the goal being checked, whatever the console.
+   *
+   * Only the marked goal, so nothing later can be satisfied by accident, and
+   * the two consoles share this rather than each carrying a copy of the rule.
+   */
+  function offerToCurrentGoal(run: () => boolean): void {
+    if (!currentGoal || currentGoalDone) return;
+
+    let passed = false;
+    try {
+      passed = run();
+    } catch {
+      passed = false;
+    }
+    if (!passed) return;
+
+    setMetObjectives((current) => [...current, currentGoal.id]);
+    // The next goal is already on screen, so there is nothing to reveal and no
+    // reason to make them click for it.
+    setGoalIndex((current) => current + 1);
+  }
+
+  /*
+   * The single point where the two mediums meet, and the same cast the lesson
+   * runner makes for the same reason. Objectives are authored against one
+   * context or the other, and `environment` decides which console is mounted —
+   * so a SQL run only ever reaches a check written for `SqlObjectiveContext`.
+   */
+  const checkSql = (goal: (typeof labObjectives)[number], run: QueryRun): boolean =>
+    (goal.check as unknown as (context: SqlObjectiveContext) => boolean)(run);
 
   /**
    * Marks the whole attempt, questions and terminal work together.
@@ -376,27 +463,26 @@ export function ExamRunner({
           </p>
         </div>
 
-        <Terminal
-          label={terminalLabel}
-          height="h-[24rem]"
-          {...(lab.cwd ? { startingDirectory: lab.cwd } : {})}
-          onCommand={({ line, output, errorOutput, shell }) => {
-            // Only the marked goal. Nothing else can be satisfied by accident.
-            if (!currentGoal || currentGoalDone) return;
-            let passed = false;
-            try {
-              passed = currentGoal.check({ line, shell, output, errorOutput });
-            } catch {
-              passed = false;
-            }
-            if (!passed) return;
-
-            setMetObjectives((current) => [...current, currentGoal.id]);
-            // The next goal is already on screen, so there is nothing to
-            // reveal and no reason to make them click for it.
-            setGoalIndex((current) => current + 1);
-          }}
-        />
+        {environment === 'sql' ? (
+          <SqlConsole
+            label={terminalLabel}
+            height="h-[24rem]"
+            onQuery={(run) => {
+              offerToCurrentGoal(() => (currentGoal ? checkSql(currentGoal, run) : false));
+            }}
+          />
+        ) : (
+          <Terminal
+            label={terminalLabel}
+            height="h-[24rem]"
+            {...(lab.cwd ? { startingDirectory: lab.cwd } : {})}
+            onCommand={({ line, output, errorOutput, shell }) => {
+              offerToCurrentGoal(() =>
+                currentGoal ? currentGoal.check({ line, shell, output, errorOutput }) : false,
+              );
+            }}
+          />
+        )}
 
         <div className="border-line mt-8 flex flex-wrap items-center gap-3 border-t pt-6">
           <Button variant="ghost" onClick={() => setPhase('running')}>
@@ -440,6 +526,7 @@ export function ExamRunner({
           index={questionIndex}
           total={items.length}
           value={answers[current.id]}
+          environment={environment}
           onChange={(value) => setAnswers({ ...answers, [current.id]: value })}
         />
       ) : null}
@@ -458,7 +545,7 @@ export function ExamRunner({
         <div className="flex flex-col items-end gap-1.5">
           {onLast ? (
             <Button onClick={() => setPhase('lab')} disabled={!allAnswered}>
-              Next → use the terminal
+              {STAGE_CALL_TO_ACTION[environment]}
             </Button>
           ) : (
             <Button onClick={() => setQuestionIndex(questionIndex + 1)} disabled={!currentAnswered}>
@@ -526,19 +613,21 @@ function ExamItemCard({
   index,
   total,
   value,
+  environment,
   onChange,
 }: {
   item: TestItem;
   index: number;
   total: number;
   value: string | number | undefined;
+  environment: LessonEnvironment;
   onChange: (value: string | number) => void;
 }) {
   return (
     <div className="border-line bg-surface rounded border p-5">
       <p className="text-faint mb-2 font-mono text-[10px] uppercase tracking-[0.1em]">
         Question {index + 1} of {total} ·{' '}
-        {item.kind === 'command' ? 'Type the command' : 'Choose one'}
+        {item.kind === 'command' ? ANSWER_LABEL[environment] : 'Choose one'}
       </p>
       <p className="prose-lesson text-fg mb-4 text-[1.03rem]" data-testid="test-question">
         <RichText>{item.kind === 'command' ? item.prompt : item.question}</RichText>
@@ -547,7 +636,7 @@ function ExamItemCard({
       {item.kind === 'command' ? (
         <div className="border-line bg-term-bg flex items-center gap-2 rounded-sm border px-3">
           <span className="text-term-dim shrink-0 font-mono text-[13px]" aria-hidden>
-            $
+            {ANSWER_MARKER[environment]}
           </span>
           <input
             value={typeof value === 'string' ? value : ''}

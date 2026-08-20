@@ -37,6 +37,7 @@ export function MilestoneRunner({ chapterPath }: { chapterPath: string }) {
       noun="exam"
       items={milestone.items}
       lab={milestone.lab}
+      environment={course.environment}
       terminalLabel={`milestone-${milestone.number.toString()}`}
       back={{ href: `/learning/${chapter.path}`, label: 'Back to the chapter' }}
       onPass={
