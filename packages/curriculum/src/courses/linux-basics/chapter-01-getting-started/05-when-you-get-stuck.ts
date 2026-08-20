@@ -1,5 +1,10 @@
 import { defineLesson } from '../../../authoring';
-import { commandMatches, errorContains } from '../../../checks';
+import {
+  commandMatches,
+  errorContains,
+  historyHasUnknownCommand,
+  wasInterrupted,
+} from '../../../checks';
 
 /**
  * The escape hatches, taught before they are needed.
@@ -48,6 +53,10 @@ export default defineLesson({
     },
     {
       type: 'note',
+      text: 'You can do this for real in the terminal beside this lesson. Run `sleep 30`, wait a moment, then press `Ctrl` + `C` and watch the prompt come straight back.',
+    },
+    {
+      type: 'note',
       text: 'In most other programs `Ctrl` + `C` means copy. In a terminal it does not. To copy here, use `Ctrl` + `Shift` + `C`.',
     },
     { type: 'heading', text: 'q leaves a viewer' },
@@ -93,10 +102,21 @@ export default defineLesson({
     },
   ],
   commands: [
+    { command: 'sleep', description: 'Wait for a number of seconds, doing nothing' },
     { command: 'history', description: 'Show the commands you have run, oldest first' },
     { command: 'clear', description: 'Empty the screen. Your history is not affected' },
   ],
   drills: [
+    {
+      id: 'start-something-slow',
+      prompt: 'Make the shell wait for ten seconds, so you have something to interrupt.',
+      answer: 'sleep 10',
+      accept: ['^sleep 10$'],
+      reject: ['sleep', 'wait 10', 'sleep 10s', 'pause 10'],
+      hint: 'One word for waiting, then how many seconds.',
+      explain:
+        '`sleep` does nothing at all for the time you give it. That makes it the safest possible thing to practise stopping.',
+    },
     {
       id: 'show-history',
       prompt: 'Show the list of commands you have already run.',
@@ -120,26 +140,41 @@ export default defineLesson({
   ],
   lab: {
     brief:
-      'Run a few commands in the practice terminal, then look back at what you did. Try the up arrow as well — it works here exactly as it does on a real machine.',
+      'Get stuck on purpose, then get yourself out. Start something slow and stop it before it finishes. Then make a mistake, and go looking for it.',
     objectives: [
+      {
+        id: 'started-a-slow-command',
+        text: 'Start a command that makes the shell wait',
+        check: ({ line }) => commandMatches(line, /^sleep \d+$/),
+      },
+      {
+        // The whole point of the chapter, and until now it could be read about
+        // but never done. The terminal reports the interrupt as its own line.
+        id: 'stopped-it',
+        text: 'Stop it with `Ctrl` + `C`, before it finishes on its own',
+        check: ({ line }) => wasInterrupted(line),
+      },
       {
         id: 'made-an-error',
         text: 'Type something that is not a command, so there is a mistake in your history',
         check: ({ errorOutput }) => errorContains(errorOutput, 'command not found'),
       },
       {
+        // Whatever they typed, not a typo the author picked. `pdw` used to be
+        // required here by name, which nothing on the page ever asked for.
         id: 'checked-history',
-        text: 'Show your command history',
-        check: ({ line }) => commandMatches(line, /^history$/),
+        text: 'Show your command history and find that mistake in it',
+        check: ({ line, shell }) =>
+          commandMatches(line, /^history$/) && historyHasUnknownCommand(shell),
       },
       {
         id: 'cleared-view',
-        text: 'Clear the screen',
+        text: 'Clear the screen, and check the mistake is still in your history',
         check: ({ line }) => commandMatches(line, /^clear$/),
       },
     ],
-    // The typo is the lesson: it has to appear in the history to be found there.
-    solution: ['pwd', 'whoami', 'pdw', 'history', 'clear'],
+    // `^C` is the interrupt, not a command. `pdw` is a typo on purpose.
+    solution: ['sleep 30', '^C', 'pwd', 'pdw', 'history', 'clear', 'history'],
     solutionMayFail: true,
   },
   quiz: [
