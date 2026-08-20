@@ -40,7 +40,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="lg:grid lg:grid-cols-[16rem_1fr]">
       <TopBar onMenu={() => setDrawerOpen(true)} />
 
-      <aside className="border-line bg-surface hidden lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto lg:border-r">
+      {/*
+       * Placed explicitly, spanning both rows.
+       *
+       * The header is `col-start-2`, so an auto-placed sidebar lands in row 2 —
+       * 56px down the page, with `sticky top-0` then yanking it upward on the
+       * first scroll. That was the sidebar "shifting" as the page moved, and it
+       * also pushed the last 56px of a full-height rail below the fold.
+       */}
+      <aside className="border-line bg-surface hidden lg:sticky lg:top-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block lg:h-dvh lg:overflow-y-auto lg:border-r">
         <Brand />
         <SidebarContent />
       </aside>
@@ -133,7 +141,11 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         ) : null}
         <span className="text-muted">
           <span className="text-faint">Done</span>{' '}
-          <span className="font-bold tabular-nums">{hydrated ? completedCount : '—'}</span>
+          {/* Doubles as the app's hydration signal: tests wait for the dash to
+              go before asserting on anything that depends on saved progress. */}
+          <span className="font-bold tabular-nums" data-testid="done-count">
+            {hydrated ? completedCount : '—'}
+          </span>
         </span>
         <button
           type="button"
