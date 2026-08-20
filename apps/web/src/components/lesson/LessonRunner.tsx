@@ -1,19 +1,23 @@
 'use client';
 
 import {
-  LESSON_STEP_HINTS,
-  LESSON_STEP_LABELS,
   getChapterOf,
+  getCourseOf,
   getLessonByPath,
   nextLessonIn,
+  stepHintsFor,
+  stepLabelsFor,
   stepsFor,
   type LessonStep,
+  type SqlObjectiveContext,
 } from '@linuxguide/curriculum';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { QueryRun } from '@/components/sql/SqlConsole';
 import type { CommandRun } from '@/components/terminal/Terminal';
 import { Button, PageShell } from '@/components/ui/Primitives';
 import { useProgress } from '@/lib/progress/store';
+import { SqlConsoleDock } from './SqlConsoleDock';
 import { TerminalDock } from './TerminalDock';
 import { CommandsStep } from './steps/CommandsStep';
 import { DrillStep } from './steps/DrillStep';
@@ -44,12 +48,18 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
     recordQuiz,
     recordObjective,
     recordStep,
+    outline,
     hydrated,
   } = useProgress();
 
   const lesson = getLessonByPath(lessonPath);
   const chapter = lesson ? getChapterOf(lesson) : undefined;
   const steps = useMemo(() => (lesson ? stepsFor(lesson) : []), [lesson]);
+
+  // Which console this lesson practises in, and what its steps are called.
+  const environment = (lesson ? getCourseOf(lesson)?.environment : undefined) ?? 'shell';
+  const stepLabels = stepLabelsFor(environment);
+  const stepHints = stepHintsFor(environment);
 
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -103,15 +113,79 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
     [lessonPath, progress.objectives, recordObjective],
   );
 
+  /*
+   * The same, for a lesson whose lab runs against a database.
+   *
+   * The registry is typed for shell lessons, so the check has to be re-typed on
+   * the way in. This cast is the single point where the two mediums meet, and
+   * it is safe because the course's `environment` decides which console is
+   * mounted: a SQL console only ever exists on a course whose objectives were
+   * authored against `SqlObjectiveContext`.
+   */
+  const handleQuery = useCallback(
+    ({ statement, result, db }: QueryRun) => {
+      const objectives = getLessonByPath(lessonPath)?.lab?.objectives ?? [];
+      for (const objective of objectives) {
+        if (progress.objectives[objective.id]) continue;
+        const check = objective.check as unknown as (context: SqlObjectiveContext) => boolean;
+        let passed = false;
+        try {
+          passed = check({ statement, result, db });
+        } catch {
+          passed = false;
+        }
+        if (passed) recordObjective(lessonPath, objective.id);
+      }
+    },
+    [lessonPath, progress.objectives, recordObjective],
+  );
+
   if (!lesson || !chapter || !step) return null;
 
   /*
-   * Which lessons get a terminal.
+   * The lock is enforced here too, not only in the lists.
+   *
+   * Lesson pages are statically prerendered, so every URL resolves whether or
+   * not the learner has earned it. Without this check, typing an address is a
+   * way around the whole progression — the lists would hide the link and the
+   * page would open anyway.
+   *
+   * Only after hydration: before storage is read every lesson but the first
+   * looks locked, and gating on that would flash a lock on a lesson the learner
+   * has already finished.
+   */
+  const node = outline
+    .flatMap((courseNode) => courseNode.chapters)
+    .flatMap((chapterNode) => chapterNode.lessons)
+    .find((candidate) => candidate.lesson.path === lessonPath);
+
+  if (hydrated && node?.status === 'locked') {
+    return (
+      <PageShell>
+        <p className="text-faint mb-2 font-mono text-[11px] uppercase tracking-[0.12em]">
+          {chapter.title} · Lesson {lesson.number}
+        </p>
+        <h1 className="mb-4 font-mono text-[27px] font-bold tracking-tight">{lesson.title}</h1>
+        <div className="border-line bg-surface rounded border p-5">
+          <p className="prose-lesson text-fg mb-4">🔒 {node.lockedReason}</p>
+          <Link
+            href={`/learning/${chapter.path}`}
+            className="text-accent font-mono text-xs hover:underline"
+          >
+            ← Back to {chapter.title}
+          </Link>
+        </div>
+      </PageShell>
+    );
+  }
+
+  /*
+   * Which lessons get a console.
    *
    * Anything that introduces commands or sets a task — so a pure concept lesson
    * like "What Linux is" does not show a prompt there is nothing to type into.
    */
-  const showsTerminal = lesson.commands.length > 0 || lesson.lab !== undefined;
+  const showsConsole = lesson.commands.length > 0 || lesson.lab !== undefined;
 
   /*
    * Whether this step has been satisfied.
@@ -153,15 +227,16 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
         stepIndex={stepIndex}
         unlockedThrough={complete ? steps.length - 1 : stepIndex}
         onSelect={goTo}
+        stepLabels={stepLabels}
       />
 
       {/* Content scrolls; the terminal rail beside it does not. */}
       <div className="flex flex-1 items-stretch">
         <div className="min-w-0 flex-1">
-          <PageShell wide={showsTerminal}>
+          <PageShell wide={showsConsole}>
             <p className="text-faint mb-6 font-mono text-[11px] uppercase tracking-[0.12em]">
-              Step {stepIndex + 1} of {steps.length} · {LESSON_STEP_LABELS[step]} —{' '}
-              <span className="normal-case tracking-normal">{LESSON_STEP_HINTS[step]}</span>
+              Step {stepIndex + 1} of {steps.length} · {stepLabels[step]} —{' '}
+              <span className="normal-case tracking-normal">{stepHints[step]}</span>
             </p>
 
             {step === 'learn' ? <LearnStep lesson={lesson} /> : null}
@@ -208,7 +283,7 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
 
                 <div className="flex flex-col items-end gap-1.5">
                   <Button onClick={() => goTo(stepIndex + 1)} disabled={!canAdvance && !complete}>
-                    Next → {LESSON_STEP_LABELS[steps[stepIndex + 1]!]}
+                    Next → {stepLabels[steps[stepIndex + 1]!]}
                   </Button>
                   {!canAdvance && !complete ? (
                     <span className="text-faint font-mono text-[10.5px]">{blockedHint(step)}</span>
@@ -219,12 +294,16 @@ export function LessonRunner({ lessonPath }: { lessonPath: string }) {
           </PageShell>
         </div>
 
-        {showsTerminal ? (
+        {showsConsole && environment === 'shell' ? (
           <TerminalDock
             label={lesson.slug}
             startingDirectory={lesson.lab?.cwd}
             onCommand={handleCommand}
           />
+        ) : null}
+
+        {showsConsole && environment === 'sql' ? (
+          <SqlConsoleDock label={lesson.slug} onQuery={handleQuery} />
         ) : null}
       </div>
     </div>
@@ -254,6 +333,7 @@ function LessonHeader({
   stepIndex,
   unlockedThrough,
   onSelect,
+  stepLabels,
 }: {
   lessonTitle: string;
   chapterTitle: string;
@@ -264,6 +344,7 @@ function LessonHeader({
   stepIndex: number;
   unlockedThrough: number;
   onSelect: (index: number) => void;
+  stepLabels: Record<LessonStep, string>;
 }) {
   return (
     <div className="border-line bg-surface sticky top-14 z-20 border-b px-5 py-3 sm:px-7">
@@ -290,9 +371,9 @@ function LessonHeader({
                   type="button"
                   onClick={() => reachable && onSelect(index)}
                   disabled={!reachable}
-                  title={LESSON_STEP_LABELS[step]}
+                  title={stepLabels[step]}
                   aria-current={index === stepIndex ? 'step' : undefined}
-                  aria-label={`Step ${index + 1}: ${LESSON_STEP_LABELS[step]}`}
+                  aria-label={`Step ${index + 1}: ${stepLabels[step]}`}
                   className={`block size-2.5 rounded-full transition-colors ${
                     index === stepIndex
                       ? 'bg-accent'
