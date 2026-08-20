@@ -19,7 +19,8 @@ there applies here unchanged, because the lesson shape is identical.
 | Chapter 2                 | **Built.**                                    |
 | Chapter 3 + Milestone 1   | **Built.**                                    |
 | Chapter 4                 | **Built.**                                    |
-| Chapters 5–10             | Outlined below.                               |
+| Chapter 5                 | **Built.**                                    |
+| Chapters 6–10             | Outlined below.                               |
 
 Every feature this plan assumes was verified against the shipped engine, not assumed:
 recursive CTEs (Chapter 6), the full window-function set (Chapter 7), `RIGHT`/`FULL OUTER
@@ -332,6 +333,24 @@ Two behaviours were measured against the shipped engine and both belong in this 
 The second one rewrites Chapter 9 lesson 4. That lesson cannot claim SQLite rejects an
 impossible date, because it does not — it accepts it silently. The teachable point is the
 comparison that exposes one: `WHERE issued_at <> date(issued_at)`.
+
+Both are now in lesson 3 as built, along with a third: **only a bad _month_ returns null.**
+`date('2026-13-01')` is null while `date('2026-02-30')` is `2026-03-02`, so exactly one of
+the two failure modes is visible.
+
+The chapter as built collects four faults that give a number rather than an error, and they
+are what makes it the longest one in the course:
+
+| Written                                | Gives         | Should be                                          |
+| -------------------------------------- | ------------- | -------------------------------------------------- |
+| `1 / 2`                                | `0`           | `0.5` — two whole numbers divide to a whole number |
+| `date('2025-11-31')`                   | `2025-12-01`  | rejected, in a stricter engine                     |
+| `count(CASE WHEN x THEN 1 ELSE 0 END)` | the row count | the matching count                                 |
+| `CAST('banana' AS INTEGER)`            | `0`           | an error, in PostgreSQL                            |
+
+It also pays three debts left open earlier: `trim()` closes the 23-groups-for-16-countries
+split from Chapter 3, `round()` shortens the seventeen-digit average from Chapter 3, and
+`upper()` is the answer to `max(company)` returning a lowercase name.
 
 ### Chapter 6 — Queries inside queries
 

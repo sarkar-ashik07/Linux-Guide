@@ -295,6 +295,8 @@ const WATCHED_KEYWORDS = [
   'JOIN',
   'FROM',
   'CASE',
+  'CAST',
+  'WHEN',
   'WITH',
   'OVER',
   'DESC',
