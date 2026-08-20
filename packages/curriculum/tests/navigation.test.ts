@@ -18,7 +18,7 @@ import {
   type ProgressLookup,
 } from '../src/navigation';
 import { resolveCourses } from '../src/resolve';
-import type { ChapterInput, CourseInput, LessonInput } from '../src/types';
+import type { ChapterInput, Course, CourseInput, LessonInput } from '../src/types';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -50,6 +50,11 @@ function chapter(slug: string, lessonSlugs: string[]): ChapterInput {
       items: [
         { kind: 'quiz', id: 't1', question: 'q?', options: ['a', 'b'], answer: 0, explain: 'x' },
       ],
+      lab: {
+        brief: 'fixture',
+        objectives: [{ id: 'g1', text: 'do a thing', check: () => true }],
+        solution: ['pwd'],
+      },
     },
   };
 }
@@ -72,6 +77,47 @@ const INPUTS: CourseInput[] = [
     chapters: [chapter('ch-c', ['l4'])],
   },
 ];
+
+/** A course whose first chapter ends in a milestone exam. */
+const MILESTONE_INPUTS: CourseInput[] = [
+  {
+    slug: 'course-m',
+    title: 'Course M',
+    subtitle: 'gated',
+    level: 'beginner',
+    description: 'a course with a milestone after its first chapter',
+    chapters: [
+      {
+        ...chapter('ch-one', ['m1']),
+        milestone: {
+          title: 'Milestone One',
+          intro: 'A fixture milestone, long enough to satisfy the schema when it is checked.',
+          items: [
+            {
+              kind: 'quiz',
+              id: 'x1',
+              question: 'q?',
+              options: ['a', 'b'],
+              answer: 0,
+              explain: 'x',
+            },
+          ],
+          lab: {
+            brief: 'fixture',
+            cwd: '/etc',
+            objectives: [{ id: 'mg1', text: 'do a thing', check: () => true }],
+            solution: ['pwd'],
+          },
+        },
+      },
+      chapter('ch-two', ['m2']),
+    ],
+  },
+];
+
+const M_COURSES = resolveCourses(MILESTONE_INPUTS);
+const M_TEST = 'course-m/ch-one/test';
+const M_EXAM = 'course-m/ch-one/milestone';
 
 const COURSES = resolveCourses(INPUTS);
 
@@ -266,5 +312,199 @@ describe('traversal helpers', () => {
     const [first, second] = chapterA.lessons;
     expect(previousLessonIn(chapterA, first!)).toBeUndefined();
     expect(nextLessonIn(chapterA, second!)).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Milestone exams
+// ---------------------------------------------------------------------------
+
+function milestoneView(progress: ProgressLookup) {
+  const chapters = buildOutline(M_COURSES, progress).flatMap((course) => course.chapters);
+  return {
+    chapter: (path: string) => chapters.find((node) => node.chapter.path === path),
+    milestone: chapters.find((node) => node.milestone !== undefined)?.milestone,
+  };
+}
+
+describe('a chapter that ends in a milestone', () => {
+  it('keeps the exam locked until the chapter test is passed', () => {
+    const view = milestoneView(progressWith(['course-m/ch-one/m1']));
+    expect(view.milestone?.status).toBe('locked');
+    expect(view.milestone?.lockedReason).toContain('ch-one');
+  });
+
+  it('opens the exam once the chapter test is passed', () => {
+    const view = milestoneView(progressWith(['course-m/ch-one/m1'], [M_TEST]));
+    expect(view.milestone?.status).toBe('available');
+  });
+
+  /*
+   * The rule the whole feature exists for. Passing the chapter test finishes
+   * the chapter and does *not* open the next one — that is what makes the exam
+   * a gate rather than a certificate.
+   */
+  it('still locks the next chapter after the chapter test is passed', () => {
+    const view = milestoneView(progressWith(['course-m/ch-one/m1'], [M_TEST]));
+    expect(view.chapter('course-m/ch-one')?.status).toBe('complete');
+    expect(view.chapter('course-m/ch-two')?.status).toBe('locked');
+  });
+
+  it('names the exam as the thing holding the next chapter shut', () => {
+    const view = milestoneView(progressWith(['course-m/ch-one/m1'], [M_TEST]));
+    expect(view.chapter('course-m/ch-two')?.lockedReason).toContain('Milestone One');
+  });
+
+  it('opens the next chapter once the exam is passed', () => {
+    const view = milestoneView(progressWith(['course-m/ch-one/m1'], [M_TEST, M_EXAM]));
+    expect(view.chapter('course-m/ch-two')?.status).toBe('available');
+  });
+
+  it('sends the learner to the exam rather than past it', () => {
+    const next = findNextUp(M_COURSES, progressWith(['course-m/ch-one/m1'], [M_TEST]));
+    expect(next.kind).toBe('milestone');
+  });
+
+  it('moves on to the next chapter once the exam is behind them', () => {
+    const next = findNextUp(M_COURSES, progressWith(['course-m/ch-one/m1'], [M_TEST, M_EXAM]));
+    expect(next).toMatchObject({ kind: 'lesson', lesson: { path: 'course-m/ch-two/m2' } });
+  });
+
+  it('covers the chapters up to and including its own', () => {
+    expect(M_COURSES[0]?.chapters[0]?.milestone?.covers).toEqual(['course-m/ch-one']);
+    expect(M_COURSES[0]?.chapters[0]?.milestone?.number).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tracks
+// ---------------------------------------------------------------------------
+
+/*
+ * A track is the one thing the old model could not say: that a second subject
+ * does not build on the first. The rules inside a track are unchanged, so every
+ * test below has a partner above it asserting the untracked case still holds.
+ */
+
+function course(slug: string, track?: string): CourseInput {
+  return {
+    slug,
+    title: slug,
+    subtitle: 'a fixture course',
+    level: 'beginner',
+    description: 'A fixture course used only to exercise the track rules in tests.',
+    ...(track === undefined ? {} : { track }),
+    chapters: [chapter(`${slug}-ch`, [`${slug}-l1`])],
+  };
+}
+
+/** Finishes every lesson and test in the given courses. */
+function finished(...courses: Course[]): ProgressLookup {
+  const lessons = courses.flatMap((entry) =>
+    entry.chapters.flatMap((chapterOf) => chapterOf.lessons.map((entryLesson) => entryLesson.path)),
+  );
+  const tests = courses.flatMap((entry) => entry.chapters.map((chapterOf) => chapterOf.test.path));
+  return progressWith(lessons, tests);
+}
+
+describe('courses with no track', () => {
+  it('still require the previous course, and are still numbered in order', () => {
+    // The compatibility guarantee. Every course authored so far is untracked,
+    // and this is the assertion that says tracks changed nothing for them.
+    expect(COURSES.map((entry) => entry.requires)).toEqual([undefined, 'course-one']);
+    expect(COURSES.map((entry) => entry.number)).toEqual([1, 2]);
+    expect(COURSES.every((entry) => entry.track === undefined)).toBe(true);
+  });
+});
+
+describe('a second track', () => {
+  const TRACKED = resolveCourses([course('linux-one'), course('linux-two'), course('sql', 'sql')]);
+  const [linuxOne, linuxTwo, sql] = TRACKED;
+
+  it('does not make the new course wait for an unrelated one', () => {
+    expect(sql?.requires).toBeUndefined();
+    expect(linuxTwo?.requires).toBe('linux-one');
+  });
+
+  it('numbers each track from one', () => {
+    // "Course 2" would be a lie on a course that requires nothing.
+    expect([linuxOne?.number, linuxTwo?.number, sql?.number]).toEqual([1, 2, 1]);
+  });
+
+  it('opens the first course of every track at once', () => {
+    const outlined = buildOutline(TRACKED, progressWith());
+    expect(outlined.map((node) => node.status)).toEqual(['available', 'locked', 'available']);
+  });
+
+  it('still names what holds a later course in the same track shut', () => {
+    const outlined = buildOutline(TRACKED, progressWith());
+    expect(outlined[1]?.lockedReason).toContain('linux-one');
+  });
+
+  it('opens the second course of a track once the first is done', () => {
+    const outlined = buildOutline(TRACKED, finished(linuxOne!));
+    expect(outlined[1]?.status).toBe('available');
+  });
+});
+
+describe('tracks interleaved in the array', () => {
+  /*
+   * The reason `buildOutline` resolves `requires` by slug instead of reaching
+   * for `courses[index - 1]`. Here the previous entry and the previous course
+   * in the track are different courses, and only one of them is the gate.
+   */
+  const MIXED = resolveCourses([
+    course('x-one', 'x'),
+    course('y-one', 'y'),
+    course('x-two', 'x'),
+    course('y-two', 'y'),
+  ]);
+
+  it('gates on the previous course in the track, not the previous entry', () => {
+    expect(MIXED.map((entry) => entry.requires)).toEqual([undefined, undefined, 'x-one', 'y-one']);
+  });
+
+  it('unlocks the second course of a track from its own track only', () => {
+    const outlined = buildOutline(MIXED, finished(MIXED[0]!));
+    expect(outlined.map((node) => node.status)).toEqual([
+      'complete',
+      'available',
+      'available',
+      'locked',
+    ]);
+  });
+
+  it('sends the learner on to the next track once one is exhausted', () => {
+    const next = findNextUp(MIXED, finished(MIXED[0]!, MIXED[2]!));
+    expect(next).toMatchObject({ kind: 'lesson', lesson: { courseSlug: 'y-one' } });
+  });
+
+  it('reports the whole programme as done when every track is finished', () => {
+    expect(findNextUp(MIXED, finished(...MIXED)).kind).toBe('done');
+  });
+
+  it('never gets stuck walking a programme with two tracks', () => {
+    // The same end-to-end guarantee as the single-track walk above: following
+    // `findNextUp` must always reach the end, whatever order the tracks sit in.
+    const lessons = new Set<string>();
+    const tests = new Set<string>();
+    const progress: ProgressLookup = {
+      isLessonComplete: (path) => lessons.has(path),
+      isLessonStarted: () => false,
+      isTestPassed: (path) => tests.has(path),
+    };
+
+    const totalSteps =
+      MIXED.reduce((total, entry) => total + entry.lessonCount, 0) +
+      MIXED.reduce((total, entry) => total + entry.chapters.length, 0);
+
+    for (let step = 0; step < totalSteps; step += 1) {
+      const next = findNextUp(MIXED, progress);
+      expect(next.kind, `stuck after ${step} steps`).not.toBe('done');
+      if (next.kind === 'lesson') lessons.add(next.lesson.path);
+      if (next.kind === 'test') tests.add(next.chapter.test.path);
+    }
+
+    expect(findNextUp(MIXED, progress).kind).toBe('done');
   });
 });
