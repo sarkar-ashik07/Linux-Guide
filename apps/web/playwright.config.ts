@@ -23,7 +23,7 @@ export default defineConfig({
 
   // Tests run against a production build, so what CI verifies is what ships.
   webServer: {
-    command: `pnpm build && pnpm start --port ${PORT}`,
+    command: `pnpm build && node scripts/serve-static.mjs ${PORT}`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

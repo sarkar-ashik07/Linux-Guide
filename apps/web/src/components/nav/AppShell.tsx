@@ -140,7 +140,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
           </span>
         ) : null}
         <span className="text-muted">
-          <span className="text-faint">Done</span>{' '}
+          <span className="text-faint">Lessons</span>{' '}
           {/* Doubles as the app's hydration signal: tests wait for the dash to
               go before asserting on anything that depends on saved progress. */}
           <span className="font-bold tabular-nums" data-testid="done-count">

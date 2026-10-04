@@ -4,10 +4,10 @@ import type { ComponentProps, ReactNode } from 'react';
 type ButtonVariant = 'solid' | 'ghost';
 
 const BUTTON_BASE =
-  'inline-flex items-center justify-center gap-2 rounded-sm px-4 py-2 font-mono text-xs font-bold tracking-[0.06em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded px-5 py-2.5 font-mono text-[13px] font-bold tracking-[0.04em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  solid: 'bg-accent text-bg hover:bg-accent-strong',
+  solid: 'bg-accent text-bg shadow-sm hover:bg-accent-strong',
   ghost: 'border border-line text-muted hover:border-accent hover:text-accent',
 };
 
@@ -100,7 +100,7 @@ export function PageShell({ children, wide = false }: { children: ReactNode; wid
 
 export function PageTitle({ children }: { children: ReactNode }) {
   return (
-    <h1 className="mb-2.5 mt-2.5 text-balance font-mono text-[27px] font-bold leading-tight tracking-tight">
+    <h1 className="mb-3 mt-2.5 text-balance font-mono text-[clamp(1.85rem,3vw,2.35rem)] font-bold leading-tight tracking-tight">
       {children}
     </h1>
   );
@@ -112,7 +112,9 @@ export function Lede({ children }: { children: ReactNode }) {
 
 export function Eyebrow({ children }: { children: ReactNode }) {
   return (
-    <p className="text-accent font-mono text-[10.5px] uppercase tracking-[0.14em]">{children}</p>
+    <p className="text-accent font-mono text-xs font-semibold uppercase tracking-[0.12em]">
+      {children}
+    </p>
   );
 }
 

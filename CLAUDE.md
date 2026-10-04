@@ -221,7 +221,6 @@ A test walks the folder tree and fails the build if a lesson file was never regi
 | `docs/authoring-chapters.md`       | **How to write a chapter.** Read before authoring.                                                   |
 | `docs/curriculum/roadmap.md`       | The programme, in order, **plus what a learner can do after each chapter**. Read before authoring.   |
 | `docs/curriculum/sql-from-zero.md` | The SQL track. Same lesson model as Linux.                                                           |
-| `docs/curriculum/python/`          | **The Python track. Plan only, nothing built.** Its own lesson model — read its `README.md` first.   |
 | `docs/architecture.md`             | How the pieces fit and why.                                                                          |
 | `docs/curriculum/resources.md`     | Outside reading. Reference only.                                                                     |
 | `docs/personal/`                   | The author's own study journal. **Not a spec.** Do not treat it as requirements, and do not edit it. |

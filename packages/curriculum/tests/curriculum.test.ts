@@ -16,7 +16,6 @@ import { INTERRUPT_LINE } from '../src/checks';
 import { COURSE_INPUTS } from '../src/courses';
 import { drillAccepts, normalizeAnswer, stepsFor } from '../src/index';
 import { buildOutline } from '../src/navigation';
-import { PYTHON_LESSONS } from '../src/courses/python-from-zero';
 import { ALL_CHAPTERS, ALL_LESSONS, ALL_MILESTONES, COURSES, getCourse } from '../src/registry';
 import { bannedWordsIn, courseSchema, longSentences } from '../src/schema';
 import type { Lab, Lesson, ProseBlock } from '../src/types';
@@ -133,17 +132,7 @@ describe('registration', () => {
    * chapter's array — it would simply never appear, with nothing to notice.
    */
   it('registers every lesson file that exists on disk', () => {
-    /*
-     * Python is read from its own course index rather than from the registry.
-     * The course is still being written and has not joined `COURSE_INPUTS` — a
-     * course joins when it has a chapter a learner could finish, test included.
-     * Its lessons are still registered in a chapter array, so the guarantee
-     * this test exists for holds for all three courses.
-     */
-    const registered = new Set([
-      ...ALL_LESSONS.map((lesson) => lesson.slug),
-      ...PYTHON_LESSONS.map((lesson) => lesson.slug),
-    ]);
+    const registered = new Set(ALL_LESSONS.map((lesson) => lesson.slug));
     const missing: string[] = [];
 
     for (const courseDir of readdirSync(COURSES_DIR, { withFileTypes: true })) {

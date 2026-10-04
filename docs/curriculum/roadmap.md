@@ -22,11 +22,10 @@ needs the previous chapter's test passed — and, where the previous chapter end
 **milestone exam** too.
 
 **This page is the Linux track.** A course requires the previous course _in its own track_,
-so a second subject can start from zero without waiting on this one. Two other tracks exist.
-[SQL from Zero](sql-from-zero.md) teaches SQL against real SQLite. [Python from Zero](python/README.md)
-is planned but not built, and it carries its **own lesson model** rather than the six steps
-used here. Neither depends on anything on this page. The numbering below is position within
-this track, not across the programme.
+so a second subject can start from zero without waiting on this one. The other track,
+[SQL from Zero](sql-from-zero.md), teaches SQL against real SQLite. It does not depend on
+anything on this page. The numbering below is position within this track, not across the
+programme.
 
 ---
 

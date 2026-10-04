@@ -50,8 +50,6 @@ interface ProgressContextValue {
   lessonProgress: (path: ContentPath) => LessonProgress;
   testProgress: (path: ContentPath) => TestProgress;
   isLessonComplete: (path: ContentPath) => boolean;
-  /** Marks a lesson finished outright. Python only — see the implementation. */
-  completeLesson: (path: ContentPath) => void;
   completedCount: number;
   /** The whole programme with lock states resolved. Drives the sidebar. */
   outline: CourseNode[];
@@ -163,30 +161,6 @@ export function ProgressProvider({
           draft = { ...draft, streak: advanceStreak(draft.streak, Date.now()) };
         }
         return extra ? extra(draft) : draft;
-      });
-    },
-    [update],
-  );
-
-  /**
-   * Marks a lesson finished outright.
-   *
-   * The other courses never need this: `computeComplete` works out completion
-   * from the six steps a lesson has, and every recorded drill or quiz answer
-   * nudges it. A Python lesson has no fixed steps — it is an authored block
-   * array whose length differs per lesson — so completion is a fact the runner
-   * knows and this store does not. It reports it once, on the last screen.
-   */
-  const completeLesson = useCallback(
-    (path: ContentPath) => {
-      update((current) => {
-        const existing = current.lessons[path] ?? emptyLessonProgress();
-        if (existing.completedAt !== undefined) return current;
-        return {
-          ...current,
-          lessons: { ...current.lessons, [path]: { ...existing, completedAt: Date.now() } },
-          streak: advanceStreak(current.streak, Date.now()),
-        };
       });
     },
     [update],
@@ -324,7 +298,6 @@ export function ProgressProvider({
       lessonProgress,
       testProgress,
       isLessonComplete,
-      completeLesson,
       completedCount: ALL_LESSONS.filter((lesson) => isLessonComplete(lesson.path)).length,
       outline: buildOutline(COURSES, lookup),
       nextUp: findNextUp(COURSES, lookup),
@@ -343,7 +316,6 @@ export function ProgressProvider({
   }, [
     state,
     hydrated,
-    completeLesson,
     recordDrill,
     recordQuiz,
     recordObjective,

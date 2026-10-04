@@ -24,7 +24,6 @@
  * adding the import to the chapter's own `index.ts`.
  */
 
-import type { PythonLessonInput, PythonObjectiveContext } from './python-types';
 import type {
   ChapterInput,
   ChapterTestInput,
@@ -69,34 +68,5 @@ export function defineSqlChapter(chapter: SqlChapterInput): SqlChapterInput {
 }
 
 export function defineSqlCourse(course: SqlCourseInput): SqlCourseInput {
-  return course;
-}
-
-/* ------------------------------------------------------------------------- *
- * Python
- * ------------------------------------------------------------------------- */
-
-/**
- * The Python course, whose lesson is an authored array of blocks rather than
- * six fixed steps.
- *
- * This is the one place a course changes the shape of a lesson, and the reasons
- * are argued in `docs/curriculum/python/teaching-model.md`. Everything above
- * the lesson — course, chapter, test, milestone — is unchanged, so the same
- * navigation, gating and exam code serves all three courses.
- */
-export type PythonChapterInput = ChapterInput<PythonObjectiveContext>;
-export type PythonCourseInput = CourseInput<PythonObjectiveContext>;
-export type PythonChapterTestInput = ChapterTestInput<PythonObjectiveContext>;
-
-export function definePythonLesson(lesson: PythonLessonInput): PythonLessonInput {
-  return lesson;
-}
-
-export function definePythonChapter(chapter: PythonChapterInput): PythonChapterInput {
-  return chapter;
-}
-
-export function definePythonCourse(course: PythonCourseInput): PythonCourseInput {
   return course;
 }

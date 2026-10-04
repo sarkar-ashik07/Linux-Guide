@@ -45,6 +45,3 @@ desktop.ini
 
 # generated: copied from sql.js at build time (apps/web/scripts/copy-sql-wasm.mjs)
 apps/web/public/sql-wasm*.wasm
-
-# generated: copied from pyodide at build time (apps/web/scripts/copy-pyodide.mjs)
-apps/web/public/pyodide/

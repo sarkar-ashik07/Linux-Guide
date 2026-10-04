@@ -22,7 +22,7 @@ export function CourseList() {
           <li key={node.course.slug}>
             <Link
               href={`/learning/${node.course.slug}`}
-              className={`border-line bg-surface hover:border-accent block rounded border p-5 ${
+              className={`border-line bg-surface hover:border-accent group block rounded-md border p-6 transition-colors ${
                 locked ? 'opacity-70' : ''
               }`}
             >
@@ -41,16 +41,21 @@ export function CourseList() {
               {locked ? (
                 <p className="text-faint font-mono text-[11px]">🔒 {node.lockedReason}</p>
               ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <ProgressBar
-                    done={hydrated ? node.chaptersComplete : 0}
-                    total={node.chapters.length}
-                    width={16}
-                  />
-                  <span className="text-muted font-mono text-[11px] tabular-nums">
-                    {hydrated ? node.chaptersComplete : 0} of {node.chapters.length} chapters ·{' '}
-                    {node.course.lessonCount} lessons · about {Math.round(node.course.minutes / 60)}
-                    h
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ProgressBar
+                      done={hydrated ? node.chaptersComplete : 0}
+                      total={node.chapters.length}
+                      width={16}
+                    />
+                    <span className="text-muted font-mono text-xs tabular-nums">
+                      {hydrated ? node.chaptersComplete : 0} of {node.chapters.length} chapters ·{' '}
+                      {node.course.lessonCount} lessons · about{' '}
+                      {Math.round(node.course.minutes / 60)}h
+                    </span>
+                  </div>
+                  <span className="text-accent font-mono text-xs font-bold uppercase group-hover:underline">
+                    View course →
                   </span>
                 </div>
               )}

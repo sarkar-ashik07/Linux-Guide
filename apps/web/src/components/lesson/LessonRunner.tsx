@@ -358,11 +358,11 @@ function LessonHeader({
         <span className="text-faint font-mono text-[11px]">
           Lesson {lessonNumber} of {lessonCount}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-bold">
+        <span className="hidden min-w-0 flex-1 truncate font-mono text-[12.5px] font-bold sm:block">
           {lessonTitle}
         </span>
 
-        <ol className="flex shrink-0 items-center gap-1">
+        <ol className="ml-auto flex shrink-0 items-center gap-0.5">
           {steps.map((step, index) => {
             const reachable = index <= unlockedThrough;
             return (
@@ -374,14 +374,21 @@ function LessonHeader({
                   title={stepLabels[step]}
                   aria-current={index === stepIndex ? 'step' : undefined}
                   aria-label={`Step ${index + 1}: ${stepLabels[step]}`}
-                  className={`block size-2.5 rounded-full transition-colors ${
-                    index === stepIndex
-                      ? 'bg-accent'
-                      : index < unlockedThrough || reachable
-                        ? 'bg-muted hover:bg-accent'
-                        : 'bg-line'
-                  } ${reachable ? 'cursor-pointer' : 'cursor-not-allowed'}`}
-                />
+                  className={`grid size-7 place-items-center rounded-full ${
+                    reachable ? 'cursor-pointer' : 'cursor-not-allowed'
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`block size-2.5 rounded-full transition-colors ${
+                      index === stepIndex
+                        ? 'bg-accent'
+                        : index < unlockedThrough || reachable
+                          ? 'bg-muted hover:bg-accent'
+                          : 'bg-line'
+                    }`}
+                  />
+                </button>
               </li>
             );
           })}

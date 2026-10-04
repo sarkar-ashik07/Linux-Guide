@@ -6,6 +6,27 @@ The Next.js front end. App Router, TypeScript strict, Tailwind v4.
 pnpm dev
 ```
 
+## Hostinger shared hosting
+
+Run `pnpm --filter @linuxguide/web build` from the repository root. Next.js
+generates a static site in `apps/web/out/`; TypeScript and React are compiled
+to browser JavaScript, so the hosting account does not need Node.js or pnpm.
+
+Upload **the contents** of `apps/web/out/` to the site's `public_html/`
+directory in Hostinger File Manager. `index.html`, `_next/`, `learning/`,
+the SQL WASM files, and the hidden `.htaccess` file must all be directly
+inside `public_html/`. If using a ZIP archive, extract it there and check that
+the files did not end up inside an extra `out/` folder. Replace the prior build's
+files when deploying updates so old hashed `_next` assets do not accumulate.
+
+This assumes the site is hosted at the domain root. Before publishing, update
+the `linuxguide.app` URLs in `src/app/layout.tsx`, `src/app/sitemap.ts`, and
+`src/app/robots.ts` if your domain is different. Progress is stored in each
+visitor's browser; it is not shared between devices.
+
+For a local check of the exported site, run `node apps/web/scripts/serve-static.mjs`
+from the repository root and open `http://localhost:3100`.
+
 ## Server and client split
 
 Lesson pages are **server components**. Prose, the command table, headings and structured

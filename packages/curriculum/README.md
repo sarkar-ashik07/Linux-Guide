@@ -83,8 +83,7 @@ half-finished lesson must not look identical to an untouched one.
 
 A course may declare a `track`. `requires` is then derived from the previous course **in the
 same track**, so a subject that does not build on Linux does not wait behind it. A course
-with no track joins the default line and behaves exactly as it did before tracks existed —
-which is every course authored so far.
+with no track joins the default line and behaves exactly as it did before tracks existed.
 
 The programme is still linear, it is just linear per track. That keeps the reason the rule
 exists intact: no cycles, no unreachable branches, and never four possible next things.

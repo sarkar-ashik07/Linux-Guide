@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node scripts/copy-sql-wasm.mjs && node scripts/copy-pyodide.mjs",
+    "predev": "node scripts/copy-sql-wasm.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-sql-wasm.mjs && node scripts/copy-pyodide.mjs",
+    "prebuild": "node scripts/copy-sql-wasm.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -18,8 +18,6 @@
   },
   "dependencies": {
     "@linuxguide/curriculum": "workspace:*",
-    "@linuxguide/vpy": "workspace:*",
-    "pyodide": "^314.0.5",
     "@linuxguide/vsh": "workspace:*",
     "@linuxguide/vsql": "workspace:*",
     "next": "^15.0.3",

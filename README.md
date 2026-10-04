@@ -33,19 +33,13 @@ only on Fedora.
 
 ## Status
 
-| Package                            | State                                                                         |
-| ---------------------------------- | ----------------------------------------------------------------------------- |
-| `@linuxguide/vsh` — shell emulator | **Complete.** 62 commands, a package manager, Tab completion, 387 tests.      |
-| `@linuxguide/curriculum` — content | **Chapters 1–10 + 3 milestones** (53 lessons, 10 tests, 3 exams). 1364 tests. |
-| `@linuxguide/web` — Next.js app    | **Working end to end.** 36 unit tests, 27 Playwright journeys.                |
+The site has two courses: Linux Basics and SQL from Zero. Linux lessons run
+against the browser shell emulator; SQL lessons run against browser SQLite.
+Both courses have their own progression and can be started independently.
 
-**1,787 unit tests** pass across the workspace, plus **27 Playwright journeys** against a
-production build. Typecheck, lint and formatting are clean. Run `pnpm verify` and
-`pnpm test:e2e` to reproduce.
-
-The programme is three courses of twelve, eight and eight chapters. Chapters 1 to 10 of
-Course 1 are written, along with the three milestone exams that gate Chapters 4, 7 and 10; the
-rest are outlined in [docs/curriculum/roadmap.md](docs/curriculum/roadmap.md).
+Run `pnpm verify` and `pnpm test:e2e` to check the workspace and browser journeys.
+The Linux course roadmap is in [docs/curriculum/roadmap.md](docs/curriculum/roadmap.md),
+and the SQL roadmap is in [docs/curriculum/sql-from-zero.md](docs/curriculum/sql-from-zero.md).
 
 Remaining before launch: authoring Chapters 11–12 of Linux Basics, accounts and sync, and
 analytics to find where learners stall. Chapter 11 is blocked on emulator work — there is no
@@ -86,6 +80,7 @@ linuxguide/
 │   └── web/                  Next.js 15 App Router front end
 ├── packages/
 │   ├── vsh/                  the Linux emulator — no DOM, no I/O, pure functions
+│   ├── vsql/                 the browser SQLite engine
 │   └── curriculum/           lesson content, schema and validation
 └── docs/
     ├── authoring-chapters.md how to write a chapter — read before authoring content

@@ -1,6 +1,8 @@
 import { ALL_CHAPTERS, ALL_LESSONS, COURSES } from '@linuxguide/curriculum';
 import type { MetadataRoute } from 'next';
 
+export const dynamic = 'force-static';
+
 const BASE_URL = 'https://linuxguide.app';
 
 /**
