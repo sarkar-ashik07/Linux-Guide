@@ -1,8 +1,11 @@
 import type { NextConfig } from 'next';
+import { resolve } from 'node:path';
 
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  output: 'standalone',
+  outputFileTracingRoot: resolve(process.cwd(), '../..'),
 
   /*
    * The build directory, overridable per process.

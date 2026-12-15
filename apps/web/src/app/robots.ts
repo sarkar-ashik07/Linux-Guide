@@ -8,6 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       // Personal, storage-backed and meaningless to a crawler.
       disallow: ['/review'],
     },
-    sitemap: 'https://linuxguide.app/sitemap.xml',
+    sitemap: 'https://linux.karwalo.in/sitemap.xml',
   };
 }

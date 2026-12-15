@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/.next
+**/.next-e2e
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+**/coverage
+**/playwright-report
+**/test-results
+.env*
+secrets

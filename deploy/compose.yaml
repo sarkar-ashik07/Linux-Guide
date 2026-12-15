@@ -1,0 +1,22 @@
+name: linux-guide
+services:
+  web:
+    image: linux-guide-web:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports: ['127.0.0.1:18089:3000']
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.linux-guide.rule=Host(`linux.karwalo.in`)
+      - traefik.http.routers.linux-guide.entrypoints=http
+      - traefik.http.services.linux-guide.loadbalancer.server.port=3000
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1
+networks:
+  coolify:
+    external: true

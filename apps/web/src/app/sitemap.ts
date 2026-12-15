@@ -1,7 +1,7 @@
 import { ALL_CHAPTERS, ALL_LESSONS, COURSES } from '@linuxguide/curriculum';
 import type { MetadataRoute } from 'next';
 
-const BASE_URL = 'https://linuxguide.app';
+const BASE_URL = 'https://linux.karwalo.in';
 
 /**
  * Lesson pages are the product's search surface, so they carry the highest

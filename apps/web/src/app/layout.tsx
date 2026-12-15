@@ -5,7 +5,7 @@ import { ProgressProvider } from '@/lib/progress/store';
 import './globals.css';
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://linuxguide.app'),
+  metadataBase: new URL('https://linux.karwalo.in'),
   title: {
     default: 'Linux Guide — learn Linux by doing it',
     template: '%s · Linux Guide',
